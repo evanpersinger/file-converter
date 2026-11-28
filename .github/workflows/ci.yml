@@ -18,7 +18,10 @@ jobs:
         with:
           python-version: "3.12"
       - run: brew install libmagic tesseract pandoc
+      # Temporary: the download is failing its checksum. Remove continue-on-error once it
+      # installs again, since the LibreOffice tests are skipped without it.
       - run: brew install --cask libreoffice
+        continue-on-error: true
       - run: uv sync
       - run: uv run ruff check backend
       - run: uv run pytest
