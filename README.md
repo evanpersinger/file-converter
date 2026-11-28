@@ -63,8 +63,8 @@ brew install r                          # R Markdown, plus the rmarkdown R packa
 brew install ollama                     # local LLM
 ```
 
-HTML to SVG and SVG to PDF or PNG need Google Chrome. Mermaid diagrams in Markdown to PDF need
-`pnpm add -g mermaid-filter`.
+HTML to PDF or SVG and SVG to PDF or PNG need Google Chrome. Mermaid diagrams in Markdown to PDF
+need `pnpm add -g mermaid-filter`.
 
 ## Test
 
