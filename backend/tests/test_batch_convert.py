@@ -30,6 +30,30 @@ def test_reports_when_the_file_is_already_in_the_target_format(work_dirs: WorkDi
     assert run(work_dirs) == "That file is already in md format"
 
 
+def test_converts_several_files(work_dirs: WorkDirs) -> None:
+    input_dir, _ = work_dirs
+    (input_dir / "one.txt").write_bytes(b"1")
+    (input_dir / "two.txt").write_bytes(b"2")
+
+    assert run(work_dirs) == "Converted 2 file(s) to output/: one.md, two.md"
+
+
+def test_a_panic_is_reported_when_every_file_fails(work_dirs: WorkDirs) -> None:
+    """vtracer panics with a BaseException, which `except Exception` would let through."""
+    input_dir, output_dir = work_dirs
+    (input_dir / "broken.txt").write_bytes(b"text")
+
+    class Panic(BaseException):
+        pass
+
+    def panic(source: Path, dest: Path) -> None:
+        raise Panic("cannot read this")
+
+    summary = convert_files(input_dir, output_dir, (".txt",), (".md",), panic)
+
+    assert summary == "No files converted. 1 failed: broken.txt: cannot read this"
+
+
 def test_one_bad_file_does_not_stop_the_good_ones(work_dirs: WorkDirs) -> None:
     input_dir, output_dir = work_dirs
     (input_dir / "good.txt").write_bytes(b"fine")
