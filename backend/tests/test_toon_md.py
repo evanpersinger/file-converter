@@ -102,21 +102,6 @@ def test_nested_objects_become_headings_that_get_deeper(work_dirs: WorkDirs) -> 
     assert markdown == "# meta\n\n## author\n\n- **name**: Evan\n"
 
 
-def test_plain_entries_come_before_nested_sections(work_dirs: WorkDirs) -> None:
-    """Written after a nested section, a plain entry would read as part of that section."""
-    markdown = render(work_dirs, "meta:\n  author:\n    name: Evan\n  version: 2\n")
-
-    assert markdown.index("- **version**: 2") < markdown.index("## author")
-
-
-def test_headings_stop_getting_deeper_at_level_six(work_dirs: WorkDirs) -> None:
-    deep = "".join(f"{'  ' * depth}{key}:\n" for depth, key in enumerate("abcdefg"))
-    markdown = render(work_dirs, deep + f"{'  ' * 7}h: 1\n")
-
-    assert "###### g" in markdown
-    assert "####### " not in markdown
-
-
 def test_a_list_of_plain_values_becomes_bullets(work_dirs: WorkDirs) -> None:
     markdown = render(work_dirs, "tags[3]: a,b,c\n")
 

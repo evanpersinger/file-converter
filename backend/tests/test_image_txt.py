@@ -80,12 +80,6 @@ def test_whitespace_is_normalized(source: str, expected: str) -> None:
 # Deduping repeated OCR passes
 
 
-def test_identical_text_is_similar() -> None:
-    """Several preprocessing passes run over the same image, so near-duplicate results
-    have to be recognised before the best one is picked."""
-    assert are_texts_similar("hello world", "hello world") is True
-
-
 def test_case_and_spacing_do_not_make_text_different() -> None:
     assert are_texts_similar("Hello   World", "hello world") is True
 

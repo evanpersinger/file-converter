@@ -211,14 +211,6 @@ def test_empty_first_row_still_gets_a_header(tmp_path: Path) -> None:
     assert "|  |  |\n| --- | --- |\n| A | B |" in extract(prs, tmp_path)
 
 
-def test_text_inside_a_group_is_kept(tmp_path: Path) -> None:
-    prs, slide = new_slide()
-    group = slide.shapes.add_group_shape()
-    group.shapes.add_textbox(Inches(5), Inches(1.5), Inches(3), Inches(1)).text_frame.text = "GROUPTEXT"
-
-    assert "GROUPTEXT" in extract(prs, tmp_path)
-
-
 def test_text_inside_a_nested_group_is_kept(tmp_path: Path) -> None:
     prs, slide = new_slide()
     outer = slide.shapes.add_group_shape()

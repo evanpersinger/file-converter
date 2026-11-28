@@ -1,15 +1,15 @@
 """Tests for webp_jpg.py, which writes each WebP to a JPG.
 
-The transparency and animation cases matter most: JPEG has no alpha, so a plain RGB
-conversion can turn transparent areas black, and an animated WebP has to give its first
-frame only. Lossless saves keep the test colors exact.
+The animation case matters most: an animated WebP has to give its first frame only, and a
+lossless save keeps the test colors exact. Transparency is tested in test_png_jpg.py, which
+shares the same save step.
 """
 
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from PIL import Image, ImageDraw
+from PIL import Image
 
 import webp_jpg
 
@@ -29,18 +29,6 @@ def test_a_webp_becomes_a_jpg(
     assert "logo.jpg" in summary
     with Image.open(output_dir / "logo.jpg") as converted:
         assert converted.format == "JPEG"
-
-
-def test_transparent_areas_come_out_white(work_dirs: WorkDirs) -> None:
-    input_dir, output_dir = work_dirs
-    image = Image.new("RGBA", (40, 40), (0, 0, 0, 0))
-    ImageDraw.Draw(image).rectangle((15, 15, 25, 25), fill=(255, 0, 0, 255))
-    image.save(input_dir / "clear.webp", "WEBP", lossless=True)
-
-    webp_jpg.convert_webp_to_jpg(input_dir, output_dir)
-
-    with Image.open(output_dir / "clear.jpg") as converted:
-        assert min(converted.getpixel((2, 2))) > 240
 
 
 def test_an_animated_webp_gives_only_its_first_frame(work_dirs: WorkDirs) -> None:
