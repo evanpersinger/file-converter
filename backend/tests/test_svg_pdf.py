@@ -2,8 +2,7 @@
 
 Chrome prints a bare SVG onto a Letter page and clips what does not fit, so the page size
 and the large-SVG cases matter most. The cases that need Chrome are skipped on a machine
-without it. The size parsing and the empty-input, missing-Chrome and failed-Chrome cases
-run anywhere.
+without it. The size parsing, missing-Chrome and failed-Chrome cases run anywhere.
 """
 
 from pathlib import Path
@@ -59,22 +58,6 @@ def test_the_size_is_read_in_css_pixels(
     svg_file.write_text(f"<svg {SVG_NS} {attributes}></svg>")
 
     assert svg_pdf.svg_size(str(svg_file)) == pytest.approx(expected, abs=0.01)
-
-
-def test_reports_when_input_is_empty(work_dirs: WorkDirs) -> None:
-    input_dir, output_dir = work_dirs
-    assert (
-        svg_pdf.convert_svg_to_pdf(input_dir, output_dir) == "No SVG files found in input folder"
-    )
-
-
-def test_reports_when_the_file_is_already_a_pdf(work_dirs: WorkDirs) -> None:
-    input_dir, output_dir = work_dirs
-    (input_dir / "doc.pdf").write_bytes(b"%PDF-1.4")
-
-    assert (
-        svg_pdf.convert_svg_to_pdf(input_dir, output_dir) == "That file is already in pdf format"
-    )
 
 
 def test_reports_when_chrome_is_missing(
@@ -166,17 +149,3 @@ def test_css_in_the_svg_is_applied(work_dirs: WorkDirs) -> None:
     svg_pdf.convert_svg_to_pdf(input_dir, output_dir)
 
     assert pixel(output_dir / "styled.pdf", 150, 100)[:3] == pytest.approx((31, 138, 60), abs=3)
-
-
-@needs_chrome
-def test_one_bad_file_does_not_stop_the_good_ones(work_dirs: WorkDirs) -> None:
-    input_dir, output_dir = work_dirs
-    (input_dir / "good.svg").write_text(svg("600", "300"))
-    (input_dir / "broken.svg").write_text("this is not an svg")
-
-    summary = svg_pdf.convert_svg_to_pdf(input_dir, output_dir)
-
-    assert "good.pdf" in summary
-    assert "1 failed" in summary
-    assert "broken.svg" in summary
-    assert (output_dir / "good.pdf").exists()

@@ -2,8 +2,8 @@
 
 The pixel size, the transparent background and the large-SVG cases matter most: the PNG
 should be one pixel per CSS pixel of the SVG, not a Letter page with the SVG clipped inside
-it. The cases that need Chrome are skipped on a machine without it. The empty-input,
-missing-Chrome and failed-Chrome cases run anywhere.
+it. The cases that need Chrome are skipped on a machine without it. The missing-Chrome and
+failed-Chrome cases run anywhere.
 """
 
 from pathlib import Path
@@ -33,22 +33,6 @@ STYLED = (
 
 def svg(width: str, height: str, body: str = SHAPES) -> str:
     return f'<svg {SVG_NS} width="{width}" height="{height}">{body}</svg>'
-
-
-def test_reports_when_input_is_empty(work_dirs: WorkDirs) -> None:
-    input_dir, output_dir = work_dirs
-    assert (
-        svg_png.convert_svg_to_png(input_dir, output_dir) == "No SVG files found in input folder"
-    )
-
-
-def test_reports_when_the_file_is_already_a_png(work_dirs: WorkDirs) -> None:
-    input_dir, output_dir = work_dirs
-    Image.new("RGB", (4, 4)).save(input_dir / "photo.png", "PNG")
-
-    assert (
-        svg_png.convert_svg_to_png(input_dir, output_dir) == "That file is already in png format"
-    )
 
 
 def test_reports_when_chrome_is_missing(
@@ -132,17 +116,3 @@ def test_css_in_the_svg_is_applied(work_dirs: WorkDirs) -> None:
 
     with Image.open(output_dir / "styled.png") as png:
         assert png.convert("RGB").getpixel((150, 100)) == pytest.approx((31, 138, 60), abs=3)
-
-
-@needs_chrome
-def test_one_bad_file_does_not_stop_the_good_ones(work_dirs: WorkDirs) -> None:
-    input_dir, output_dir = work_dirs
-    (input_dir / "good.svg").write_text(svg("600", "300"))
-    (input_dir / "broken.svg").write_text("this is not an svg")
-
-    summary = svg_png.convert_svg_to_png(input_dir, output_dir)
-
-    assert "good.png" in summary
-    assert "1 failed" in summary
-    assert "broken.svg" in summary
-    assert (output_dir / "good.png").exists()

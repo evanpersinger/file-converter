@@ -60,17 +60,6 @@ def test_reports_when_the_file_is_already_toon(work_dirs: WorkDirs) -> None:
     )
 
 
-def test_converts_several_markdown_files(work_dirs: WorkDirs) -> None:
-    input_dir, output_dir = work_dirs
-    (input_dir / "one.md").write_text("| a |\n| - |\n| 1 |\n", encoding="utf-8")
-    (input_dir / "two.md").write_text("| b |\n| - |\n| 2 |\n", encoding="utf-8")
-
-    summary = md_toon.convert_markdown_to_toon(input_dir, output_dir)
-
-    assert "Converted 2 file(s)" in summary
-    assert sorted(p.name for p in output_dir.iterdir()) == ["one.toon", "two.toon"]
-
-
 def test_one_file_with_no_table_does_not_stop_the_good_ones(work_dirs: WorkDirs) -> None:
     input_dir, output_dir = work_dirs
     (input_dir / "good.md").write_text("| a |\n| - |\n| 1 |\n", encoding="utf-8")

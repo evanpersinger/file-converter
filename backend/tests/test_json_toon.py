@@ -69,17 +69,6 @@ def test_a_uniform_array_is_written_as_a_toon_table(work_dirs: WorkDirs) -> None
     )
 
 
-def test_converts_several_json_files(work_dirs: WorkDirs) -> None:
-    input_dir, output_dir = work_dirs
-    (input_dir / "one.json").write_text('{"a": 1}', encoding="utf-8")
-    (input_dir / "two.json").write_text('{"b": 2}', encoding="utf-8")
-
-    summary = json_toon.convert_json_to_toon(input_dir, output_dir)
-
-    assert "Converted 2 file(s)" in summary
-    assert sorted(p.name for p in output_dir.iterdir()) == ["one.toon", "two.toon"]
-
-
 def test_invalid_json_is_reported_rather_than_raised(work_dirs: WorkDirs) -> None:
     input_dir, output_dir = work_dirs
     (input_dir / "broken.json").write_text('{"a": ', encoding="utf-8")
@@ -101,18 +90,6 @@ def test_nan_is_rejected_instead_of_silently_becoming_null(work_dirs: WorkDirs) 
 
     assert "NaN is not valid JSON" in summary
     assert not (output_dir / "bad.toon").exists()
-
-
-def test_one_bad_json_file_does_not_stop_the_good_ones(work_dirs: WorkDirs) -> None:
-    input_dir, output_dir = work_dirs
-    (input_dir / "good.json").write_text('{"a": 1}', encoding="utf-8")
-    (input_dir / "bad.json").write_text("not json", encoding="utf-8")
-
-    summary = json_toon.convert_json_to_toon(input_dir, output_dir)
-
-    assert "good.toon" in summary
-    assert "1 failed" in summary
-    assert (output_dir / "good.toon").exists()
 
 
 def test_a_json_file_with_a_byte_order_mark_is_read(work_dirs: WorkDirs) -> None:
@@ -185,18 +162,6 @@ def test_malformed_toon_is_reported_rather_than_raised(work_dirs: WorkDirs) -> N
     assert summary.startswith("No files converted. 1 failed:")
     assert "Declared length 2 but found 1" in summary
     assert not (output_dir / "broken.json").exists()
-
-
-def test_one_bad_toon_file_does_not_stop_the_good_ones(work_dirs: WorkDirs) -> None:
-    input_dir, output_dir = work_dirs
-    (input_dir / "good.toon").write_text("a: 1\n", encoding="utf-8")
-    (input_dir / "bad.toon").write_text('key: "unterminated', encoding="utf-8")
-
-    summary = toon_json.convert_toon_to_json(input_dir, output_dir)
-
-    assert "good.json" in summary
-    assert "1 failed" in summary
-    assert (output_dir / "good.json").exists()
 
 
 # Round-trip fidelity

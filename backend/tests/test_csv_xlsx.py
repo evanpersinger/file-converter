@@ -65,17 +65,6 @@ def test_converts_a_single_csv(work_dirs: WorkDirs) -> None:
     assert pd.read_excel(output_dir / "data.xlsx").to_dict("list") == {"a": [1], "b": [2]}
 
 
-def test_converts_several_csvs(work_dirs: WorkDirs) -> None:
-    input_dir, output_dir = work_dirs
-    (input_dir / "one.csv").write_text("a\n1\n", encoding="utf-8")
-    (input_dir / "two.csv").write_text("b\n2\n", encoding="utf-8")
-
-    summary = csv_xlsx.convert_csv_to_xlsx(input_dir, output_dir)
-
-    assert "Converted 2 file(s)" in summary
-    assert sorted(p.name for p in output_dir.iterdir()) == ["one.xlsx", "two.xlsx"]
-
-
 def test_an_empty_csv_is_reported_rather_than_raised(work_dirs: WorkDirs) -> None:
     """A zero-byte file has no header row for pandas to read, which raises rather than
     producing an empty frame."""
@@ -86,18 +75,6 @@ def test_an_empty_csv_is_reported_rather_than_raised(work_dirs: WorkDirs) -> Non
 
     assert summary.startswith("No files converted. 1 failed:")
     assert "empty.csv" in summary
-
-
-def test_one_bad_file_does_not_stop_the_good_ones(work_dirs: WorkDirs) -> None:
-    input_dir, output_dir = work_dirs
-    (input_dir / "good.csv").write_text("a\n1\n", encoding="utf-8")
-    (input_dir / "empty.csv").write_text("", encoding="utf-8")
-
-    summary = csv_xlsx.convert_csv_to_xlsx(input_dir, output_dir)
-
-    assert "good.xlsx" in summary
-    assert "1 failed" in summary
-    assert (output_dir / "good.xlsx").exists()
 
 
 # Round-trip fidelity

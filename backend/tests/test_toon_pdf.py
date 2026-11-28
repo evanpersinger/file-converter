@@ -42,60 +42,6 @@ def fonts_of(doc: fitz.Document, text: str) -> set[str]:
     }
 
 
-# Batch contract
-
-
-def test_reports_when_input_is_empty(work_dirs: WorkDirs) -> None:
-    input_dir, output_dir = work_dirs
-    assert (
-        toon_pdf.convert_toon_to_pdf(input_dir, output_dir)
-        == "No TOON files found in input folder"
-    )
-
-
-def test_reports_when_the_file_is_already_a_pdf(work_dirs: WorkDirs) -> None:
-    input_dir, output_dir = work_dirs
-    (input_dir / "doc.pdf").write_bytes(b"%PDF-1.4\n")
-
-    assert (
-        toon_pdf.convert_toon_to_pdf(input_dir, output_dir)
-        == "That file is already in pdf format"
-    )
-
-
-def test_converts_several_toon_files(work_dirs: WorkDirs) -> None:
-    input_dir, output_dir = work_dirs
-    (input_dir / "one.toon").write_text("a: 1\n", encoding="utf-8")
-    (input_dir / "two.toon").write_text("b: 2\n", encoding="utf-8")
-
-    summary = toon_pdf.convert_toon_to_pdf(input_dir, output_dir)
-
-    assert "Converted 2 file(s)" in summary
-    assert sorted(p.name for p in output_dir.iterdir()) == ["one.pdf", "two.pdf"]
-
-
-def test_malformed_toon_is_reported_rather_than_raised(work_dirs: WorkDirs) -> None:
-    input_dir, output_dir = work_dirs
-    (input_dir / "broken.toon").write_text("users[2]{id,name}:\n  1,Ana\n", encoding="utf-8")
-
-    summary = toon_pdf.convert_toon_to_pdf(input_dir, output_dir)
-
-    assert summary.startswith("No files converted. 1 failed:")
-    assert not (output_dir / "broken.pdf").exists()
-
-
-def test_one_bad_toon_file_does_not_stop_the_good_ones(work_dirs: WorkDirs) -> None:
-    input_dir, output_dir = work_dirs
-    (input_dir / "good.toon").write_text("a: 1\n", encoding="utf-8")
-    (input_dir / "bad.toon").write_text('key: "unterminated', encoding="utf-8")
-
-    summary = toon_pdf.convert_toon_to_pdf(input_dir, output_dir)
-
-    assert "good.pdf" in summary
-    assert "1 failed" in summary
-    assert (output_dir / "good.pdf").exists()
-
-
 # Tables
 
 

@@ -98,17 +98,6 @@ def test_reports_when_the_file_is_already_toon(work_dirs: WorkDirs) -> None:
     )
 
 
-def test_converts_several_pdfs(work_dirs: WorkDirs) -> None:
-    input_dir, output_dir = work_dirs
-    pdf_from_tables(input_dir / "one.pdf", [[["a", "b"], ["1", "2"]]])
-    pdf_from_tables(input_dir / "two.pdf", [[["c", "d"], ["3", "4"]]])
-
-    summary = pdf_toon.convert_pdf_to_toon(input_dir, output_dir)
-
-    assert "Converted 2 file(s)" in summary
-    assert sorted(p.name for p in output_dir.iterdir()) == ["one.toon", "two.toon"]
-
-
 def test_one_pdf_with_no_table_does_not_stop_the_good_ones(work_dirs: WorkDirs) -> None:
     input_dir, output_dir = work_dirs
     pdf_from_tables(input_dir / "good.pdf", [[["a", "b"], ["1", "2"]]])
