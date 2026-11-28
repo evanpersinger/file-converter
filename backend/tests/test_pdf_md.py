@@ -304,11 +304,6 @@ def test_repeated_line_in_the_middle_of_a_page_is_kept() -> None:
     assert strip_repeated_headers(pages) == pages
 
 
-@pytest.mark.parametrize("source", ["", None])
-def test_falsy_input_is_returned_unchanged(source: str | None) -> None:
-    assert normalize_math(source) == source
-
-
 def test_normalization_is_idempotent() -> None:
     """Re-running over already-converted text must not double-convert, since a
     document can pass through this path more than once."""

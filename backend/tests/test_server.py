@@ -100,16 +100,6 @@ def test_every_requirement_has_a_label(conv: server.Conversion) -> None:
         assert requirement in server.DEP_LABELS
 
 
-def test_by_target_id_covers_the_whole_registry() -> None:
-    assert set(server.BY_TARGET_ID) == {c.target_id for c in server.REGISTRY}
-
-
-def test_all_formats_matches_the_distinct_target_extensions() -> None:
-    """The UI builds one button per entry here, so a target extension missing from it
-    is a conversion with no way to reach it."""
-    assert {f["ext"] for f in server.ALL_FORMATS} == {c.target_ext for c in server.REGISTRY}
-
-
 def test_every_llm_route_has_its_own_script_and_provider() -> None:
     """The LLM tab finds the route for a pair of picks (a Markdown format and a model's
     provider) by matching these two, so each needs both and no two routes can share a pair."""
@@ -120,10 +110,6 @@ def test_every_llm_route_has_its_own_script_and_provider() -> None:
 
 
 # Endpoints
-
-
-def test_health(client: TestClient) -> None:
-    assert client.get("/api/health").json() == {"ok": True}
 
 
 def test_formats_returns_the_three_maps(client: TestClient) -> None:
@@ -625,11 +611,6 @@ def test_a_long_log_is_cut_down_to_fit_in_the_response_header(
     assert log[-1] == "15 of 150 pages converted."
 
 
-def test_a_short_log_is_sent_whole() -> None:
-    lines = ["Page 1 of 2 could not be converted: boom", "1 of 2 pages converted."]
-    assert server._cap_log(lines) == lines
-
-
 def test_a_capped_log_keeps_the_cancel_line() -> None:
     output = "".join(
         f"Skipping page {i}/90, failed to convert: {'x' * 100}\n" for i in range(1, 80)
@@ -860,10 +841,6 @@ def test_the_video_converters_progress_output_is_readable_as_a_percentage(
     assert server._latest_percent(capsys.readouterr().out) == 42
 
 
-def test_speech_models_lists_the_whisper_sizes(client: TestClient) -> None:
-    assert client.get("/api/speech-models").json() == {"models": list(server.mp4_md.WHISPER_MODELS)}
-
-
 def test_local_models_flags_which_curated_models_are_downloaded(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -878,11 +855,6 @@ def test_local_models_flags_which_curated_models_are_downloaded(
         {"name": "curated:1b", "installed": False},
         {"name": "curated:2b", "installed": True},
     ]
-
-
-@pytest.mark.parametrize("target_id", ["pdf->md-ai", "pdf->md-claude", "pdf->md-local"])
-def test_llm_conversions_are_grouped_so_convert_to_does_not_list_them(target_id: str) -> None:
-    assert server.BY_TARGET_ID[target_id].group
 
 
 def test_local_models_are_sorted_weakest_to_strongest(

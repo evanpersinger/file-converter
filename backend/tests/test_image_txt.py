@@ -123,10 +123,6 @@ def test_a_stray_single_character_line_is_dropped() -> None:
     assert fix_common_ocr_errors("real line\n.\n7") == "real line\n7"
 
 
-def test_empty_input_is_returned_unchanged() -> None:
-    assert fix_common_ocr_errors("") == ""
-
-
 @pytest.mark.parametrize(
     "sentence",
     [

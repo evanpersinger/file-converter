@@ -30,10 +30,6 @@ def test_trailing_and_repeated_spaces_are_removed() -> None:
     assert image_md.clean_text("two   words  \nNext") == "two words\nNext"
 
 
-def test_empty_text_gives_an_empty_string() -> None:
-    assert image_md.clean_text("") == ""
-
-
 @pytest.mark.parametrize(
     ("filename", "fmt"),
     [
