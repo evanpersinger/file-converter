@@ -1,20 +1,18 @@
 """Convert HTML files in input/ (or one passed as an argument) to PDF in output/.
 
-Uses pandoc with xelatex.
+Headless Chrome prints each file, so CSS and layout are kept. Linked CSS and images are
+found only if they sit next to the HTML.
 """
 
 
 import os
+import shutil
 import sys
+import tempfile
 from pathlib import Path
-from shutil import which
 
+import html_svg
 from batch_convert import INPUT_DIR, OUTPUT_DIR
-from external_tool import run_tool
-
-
-def command_exists(cmd):
-    return which(cmd) is not None
 
 
 def convert_html_to_pdf(
@@ -25,8 +23,6 @@ def convert_html_to_pdf(
 ) -> bool:
     """
     Convert an .html file to PDF.
-
-    Uses pandoc with xelatex, so CSS and layout are not preserved.
 
     Args:
         html_path (str | Path): Path to the .html file (relative to input folder or absolute)
@@ -58,35 +54,28 @@ def convert_html_to_pdf(
 
     existed_before = full_output_path.exists()
 
-    if command_exists("pandoc"):
-        try:
-            cmd = [
-                "pandoc",
-                str(full_input_path),
-                "-o",
-                str(full_output_path),
-                "--pdf-engine=xelatex",
-            ]
-            print(f"Converting {full_input_path.name} to pdf")
-            result = run_tool(cmd)
-            if result.returncode == 0 and full_output_path.exists():
-                print(f"Converted {full_input_path.name} to {full_output_path.name}")
-                if existed_before:
-                    print(f"Overwrote existing file: {full_output_path.name}")
-                return True
-            else:
-                print(f"pandoc failed: {result.stderr.strip() if result.stderr else 'unknown error'}")
-                return False
-        except FileNotFoundError:
-            print("Error: pandoc not found.")
-            return False
-        except Exception as e:
-            print(f"Unexpected error running pandoc: {e}")
-            return False
+    missing = html_svg.chrome_missing()
+    if missing:
+        print(missing)
+        return False
 
-    print("pandoc not found. Please install it to convert HTML to PDF.")
-    print("- Install pandoc: https://pandoc.org/installing.html")
-    return False
+    try:
+        print(f"Converting {full_input_path.name} to pdf")
+        # Printed to a temp folder first, so a stale PDF from an earlier run cannot
+        # make a failed Chrome run look like it worked.
+        with tempfile.TemporaryDirectory() as work_dir:
+            printed_file = os.path.join(work_dir, "page.pdf")
+            profile_dir = os.path.join(work_dir, "profile")
+            html_svg._print_to_pdf(str(full_input_path), printed_file, profile_dir)
+            shutil.copyfile(printed_file, full_output_path)
+    except Exception as e:
+        print(f"Error converting {full_input_path.name}: {e}")
+        return False
+
+    print(f"Converted {full_input_path.name} to {full_output_path.name}")
+    if existed_before:
+        print(f"Overwrote existing file: {full_output_path.name}")
+    return True
 
 
 def main():

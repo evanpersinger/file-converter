@@ -623,8 +623,7 @@ REGISTRY: list[Conversion] = [
     Conversion((".html", ".htm"), "html->pdf", "PDF", ".pdf",
                via_params(lambda s, i, o: html_pdf.convert_html_to_pdf(
                    str(s), None, input_dir=i, output_dir=o)),
-               requires=("pandoc", "latex"),
-               note="Uses Pandoc, so CSS and layout are not preserved"),
+               requires=("chrome",)),
     Conversion((".html", ".htm"), "html->svg", "SVG", ".svg",
                via_params(lambda s, i, o: html_svg.convert_html_to_svg(i, o)),
                requires=("chrome",)),
