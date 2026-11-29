@@ -34,7 +34,7 @@ OpenAI, or Anthropic (the last two cost money and need `OPENAI_API_KEY` or
 ## What it converts
 
 - **PDF** to Markdown (OCR or LLM), text (OCR), Word, PNG, JPG
-- **Word** to Markdown, PDF
+- **Word** to Markdown, PDF, text
 - **PowerPoint** to PDF, Markdown
 - **Markdown, HTML, TXT, SQL, Jupyter, R Markdown** to PDF
 - **Excel, CSV** to each other, CSV to Markdown
