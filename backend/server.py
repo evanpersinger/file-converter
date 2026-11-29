@@ -41,6 +41,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 # Converter modules. Imported as plain top-level modules, which works because this
 # file lives alongside them in backend/ and uvicorn is started with --app-dir backend.
 import combine_files
+import csv_json
 import csv_md
 import csv_xlsx
 import docx_md
@@ -439,6 +440,8 @@ REGISTRY: list[Conversion] = [
                via_params(lambda s, i, o: csv_md.convert_csv_to_markdown(i, o))),
     Conversion((".csv",), "csv->xlsx", "Excel", ".xlsx",
                via_params(lambda s, i, o: csv_xlsx.convert_csv_to_xlsx(i, o))),
+    Conversion((".csv",), "csv->json", "JSON", ".json",
+               via_params(lambda s, i, o: csv_json.convert_csv_to_json(i, o))),
     Conversion((".xlsx",), "xlsx->csv", "CSV", ".csv",
                via_params(lambda s, i, o: xlsx_csv.convert_xlsx_to_csv(i, o)),
                note="One CSV per sheet. Multi-sheet workbooks come back as a zip"),

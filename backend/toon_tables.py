@@ -1,4 +1,4 @@
-"""Turns tables found in a document into TOON data, for md_toon and pdf_toon.
+"""Turns tables of text into data with typed columns, for md_toon, pdf_toon and csv_json.
 
 Cells arrive as text. A column becomes numbers, true/false or null only when every cell in
 it reads that way without being rewritten, so 007 and 1.50 stay text.
