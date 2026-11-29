@@ -69,6 +69,7 @@ import json_csv
 import json_toon
 import llm_md
 import llm_pdf_md
+import md_html
 import md_pdf
 import md_toon
 import mp4_md
@@ -627,6 +628,9 @@ REGISTRY: list[Conversion] = [
                via_params(lambda s, i, o: md_pdf.convert_md_to_pdf(
                    str(s), None, input_dir=i, output_dir=o)),
                requires=("pandoc", "latex"), takes_images=True),
+    Conversion((".md",), "md->html", "HTML", ".html",
+               via_params(lambda s, i, o: md_html.convert_markdown_to_html(i, o)),
+               requires=("pandoc",)),
     Conversion((".md",), "md->toon", "TOON", ".toon",
                via_params(lambda s, i, o: md_toon.convert_markdown_to_toon(i, o)),
                note="Converts the tables only, each keyed by the heading above it. A file with no table fails"),
