@@ -24,8 +24,13 @@ def csv_to_markdown(csv_file):
     # read_text drops the BOM Excel adds and reads a non-UTF-8 (Windows-1252) export too.
     # newline='' so quoted newlines inside a cell reach the reader untouched.
     rows = list(csv.reader(io.StringIO(read_text(csv_file), newline='')))
+    return rows_to_markdown(rows)
 
-    if not rows: # if csv file is empty, return an empty string
+
+# builds the table, shared with xlsx_md
+def rows_to_markdown(rows):
+    """A markdown table with the first row as the header, or an empty string for no rows"""
+    if not rows: # if there are no rows, return an empty string
         return ""
 
     width = len(rows[0])

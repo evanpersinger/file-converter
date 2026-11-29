@@ -98,6 +98,7 @@ import webp_pdf
 import webp_png
 import webp_svg
 import xlsx_csv
+import xlsx_md
 
 BACKEND = Path(__file__).resolve().parent
 REPO = BACKEND.parent
@@ -445,6 +446,8 @@ REGISTRY: list[Conversion] = [
     Conversion((".xlsx",), "xlsx->csv", "CSV", ".csv",
                via_params(lambda s, i, o: xlsx_csv.convert_xlsx_to_csv(i, o)),
                note="One CSV per sheet. Multi-sheet workbooks come back as a zip"),
+    Conversion((".xlsx",), "xlsx->md", "Markdown", ".md",
+               via_params(lambda s, i, o: xlsx_md.convert_xlsx_to_markdown(i, o))),
     Conversion((".json",), "json->toon", "TOON", ".toon",
                via_params(lambda s, i, o: json_toon.convert_json_to_toon(i, o))),
     Conversion((".toon",), "toon->json", "JSON", ".json",
