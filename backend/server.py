@@ -70,6 +70,7 @@ import json_csv
 import json_toon
 import llm_md
 import llm_pdf_md
+import md_docx
 import md_html
 import md_pdf
 import md_toon
@@ -629,6 +630,9 @@ REGISTRY: list[Conversion] = [
                via_params(lambda s, i, o: md_pdf.convert_md_to_pdf(
                    str(s), None, input_dir=i, output_dir=o)),
                requires=("pandoc", "latex"), takes_images=True),
+    Conversion((".md",), "md->docx", "DOCX", ".docx",
+               via_params(lambda s, i, o: md_docx.convert_markdown_to_docx(i, o)),
+               requires=("pandoc",), takes_images=True),
     Conversion((".md",), "md->html", "HTML", ".html",
                via_params(lambda s, i, o: md_html.convert_markdown_to_html(i, o)),
                requires=("pandoc",)),

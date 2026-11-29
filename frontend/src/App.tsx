@@ -769,7 +769,7 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
                 <span>Add images (PNG or JPG)</span>
               </label>
               <p className="muted note">
-                Add the images this file links to. Each one goes into the {imageRoute.label} where it is linked.
+                Add the images this file links to. Each one goes into the converted file where it is linked.
               </p>
             </div>
           )}

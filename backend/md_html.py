@@ -9,10 +9,14 @@ from external_tool import run_tool
 from platform_tools import install_hint
 
 
-def run_pandoc(source: Path, dest: Path, *flags: str) -> None:
-    """Run pandoc in sandbox mode on a text file, shared with html_md.
+def run_pandoc(
+    source: Path, dest: Path, *flags: str, sandbox: bool = True, cwd: Path | None = None
+) -> None:
+    """Run pandoc on a text file, shared with html_md and md_docx.
 
-    The sandbox stops an upload making pandoc read other files or fetch addresses.
+    The sandbox stops an upload making pandoc read other files or fetch addresses. A caller
+    that turns it off has to limit that some other way. cwd is where pandoc runs, which is
+    where it looks up a relative path.
 
     Raises:
         RuntimeError: If pandoc fails.
@@ -22,7 +26,9 @@ def run_pandoc(source: Path, dest: Path, *flags: str) -> None:
         # invisible characters, so it is handed a UTF-8 copy.
         utf8_copy = Path(work_dir) / "source"
         utf8_copy.write_text(read_text(source), encoding="utf-8")
-        result = run_tool(["pandoc", str(utf8_copy), "--sandbox", *flags, "-o", str(dest)])
+        guard = ["--sandbox"] if sandbox else []
+        command = ["pandoc", str(utf8_copy), *guard, *flags, "-o", str(dest.resolve())]
+        result = run_tool(command, cwd=cwd)
 
     if result.returncode != 0:
         raise RuntimeError(result.stderr.strip() or "unknown pandoc error")
