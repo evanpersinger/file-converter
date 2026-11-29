@@ -33,10 +33,12 @@ def convert_with_libreoffice(
     output_dir: str | Path,
     source_exts: tuple[str, ...],
     options: tuple[str, ...] = (),
+    target: str = "pdf",
 ) -> str:
     """Convert every source_exts file in input_dir to a PDF with a headless LibreOffice.
 
     `options` are extra command line arguments, such as the reader to open the files with.
+    `target` is what --convert-to is given, which can add settings for the PDF export.
 
     Returns:
         A summary of what was converted, suitable for showing to a caller.
@@ -60,7 +62,7 @@ def convert_with_libreoffice(
             # LibreOffice names the PDF after the source, which is what dest is already called.
             result = run_tool(
                 [executable, '--headless', f'-env:UserInstallation={profile}', *options,
-                 '--convert-to', 'pdf', '--outdir', str(dest.parent), str(source)],
+                 '--convert-to', target, '--outdir', str(dest.parent), str(source)],
             )
             if result.returncode != 0:
                 raise RuntimeError(result.stderr.strip())
