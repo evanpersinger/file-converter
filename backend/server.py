@@ -45,6 +45,7 @@ import csv_md
 import csv_xlsx
 import docx_md
 import docx_pdf
+import docx_txt
 import gif_pdf
 import gif_png
 import gif_svg
@@ -540,6 +541,9 @@ REGISTRY: list[Conversion] = [
     Conversion((".docx",), "docx->pdf", "PDF", ".pdf",
                via_params(lambda s, i, o: docx_pdf.convert_docx_to_pdf(i, o)),
                requires=("libreoffice",)),
+    Conversion((".docx",), "docx->txt", "TXT", ".txt",
+               via_params(lambda s, i, o: docx_txt.convert_docx_to_text(i, o)),
+               requires=("pandoc",)),
 
     # --- images --------------------------------------------------------------
     Conversion((".heic",), "heic->jpg", "JPG", ".jpg",
