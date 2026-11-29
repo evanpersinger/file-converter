@@ -40,6 +40,7 @@ OpenAI, or Anthropic (the last two cost money and need `OPENAI_API_KEY` or
 - **Markdown, HTML** to each other
 - **Markdown** to Word
 - **Excel, CSV** to each other and to Markdown, CSV to JSON and back
+- **Excel** to PDF
 - **JSON and TOON** to each other, TOON to Markdown or PDF, and the tables in Markdown or PDF to TOON
 - **JPG, PNG, GIF, WebP, HEIC** to PDF, PNG, JPG, WebP, SVG, Markdown or text (which ones depends on the source)
 - **SVG** to PDF, PNG
@@ -60,7 +61,7 @@ brew install libmagic                   # web UI server, always needed
 brew install tesseract                  # OCR
 brew install pandoc                     # Word and Markdown conversions
 brew install --cask mactex              # Markdown and Jupyter to PDF
-brew install --cask libreoffice         # Word to PDF, PowerPoint
+brew install --cask libreoffice         # Word and Excel to PDF, PowerPoint
 brew install r                          # R Markdown, plus the rmarkdown R package
 brew install ollama                     # local LLM
 ```
