@@ -1,29 +1,43 @@
 """Convert Markdown files in input/ to HTML pages in output/ via pandoc."""
 
+import tempfile
 from pathlib import Path
 from shutil import which
 
-from batch_convert import INPUT_DIR, OUTPUT_DIR, convert_files
+from batch_convert import INPUT_DIR, OUTPUT_DIR, convert_files, read_text
 from external_tool import run_tool
 from platform_tools import install_hint
 
 
-def _run_pandoc(source: Path, dest: Path) -> None:
-    result = run_tool(
-        [
-            "pandoc", str(source),
-            "--sandbox",  # an upload can't make pandoc read other files or fetch addresses
-            "--from=markdown",
-            "--to=html5",
-            "--standalone",  # a whole page, not a fragment
-            "--mathml",  # the browser draws the math, so nothing loads from the internet
-            f"--metadata=pagetitle:{source.stem}",
-            "-o", str(dest),
-        ]
-    )
+def run_pandoc(source: Path, dest: Path, *flags: str) -> None:
+    """Run pandoc in sandbox mode on a text file, shared with html_md.
+
+    The sandbox stops an upload making pandoc read other files or fetch addresses.
+
+    Raises:
+        RuntimeError: If pandoc fails.
+    """
+    with tempfile.TemporaryDirectory() as work_dir:
+        # pandoc reads a Windows-1252 file as Latin-1, which turns curly quotes into
+        # invisible characters, so it is handed a UTF-8 copy.
+        utf8_copy = Path(work_dir) / "source"
+        utf8_copy.write_text(read_text(source), encoding="utf-8")
+        result = run_tool(["pandoc", str(utf8_copy), "--sandbox", *flags, "-o", str(dest)])
 
     if result.returncode != 0:
         raise RuntimeError(result.stderr.strip() or "unknown pandoc error")
+
+
+def _write_html(source: Path, dest: Path) -> None:
+    run_pandoc(
+        source,
+        dest,
+        "--from=markdown",
+        "--to=html5",
+        "--standalone",  # a whole page, not a fragment
+        "--mathml",  # the browser draws the math, so nothing loads from the internet
+        f"--metadata=pagetitle:{source.stem}",
+    )
 
 
 def convert_markdown_to_html(
@@ -41,7 +55,7 @@ def convert_markdown_to_html(
         return f"Error: pandoc not found. Install it with: {install_hint('pandoc')}"
 
     return convert_files(
-        input_dir, output_dir, (".md",), (".html",), _run_pandoc, source_label="Markdown"
+        input_dir, output_dir, (".md",), (".html",), _write_html, source_label="Markdown"
     )
 
 
