@@ -695,22 +695,25 @@ h2 {
   border: none;
 }
 
-/* The pptx renderer draws its slides into .pptx-container, which scrolls by itself.
-   The loading/error message sits over it, since the container has to stay laid out
-   (not hidden) while the deck loads or the renderer can't measure it. */
-.pptx-wrap {
+/* The pptx and docx renderers draw into a container that scrolls by itself. The
+   loading/error message sits over it, since the container has to stay laid out (not
+   hidden) while the file loads or the renderer can't measure it. */
+.pptx-wrap,
+.docx-wrap {
   position: relative;
   width: 100%;
   height: 100%;
 }
 
-.pptx-container {
+.pptx-container,
+.docx-scroll {
   width: 100%;
   height: 100%;
   overflow: auto;
 }
 
-.pptx-status {
+.pptx-status,
+.docx-status {
   position: absolute;
   inset: 0;
   display: grid;
@@ -718,6 +721,39 @@ h2 {
   margin: 0;
   padding: 1rem;
   text-align: center;
+}
+
+/* A Word page is black on white, so the app's gold text and large root font are reset
+   here. :where keeps the color reset weaker than the document's own styles. */
+.docx-preview {
+  color: #1c1c1c;
+  font-size: 16px;
+  line-height: normal;
+  font-synthesis: weight style;
+  text-align: left;
+}
+
+.docx-preview :where(div, p, span, em, code, pre, label, h1, h2) {
+  color: inherit;
+}
+
+/* `safe` for the same reason as .viewer-body, so a zoomed-in page can be scrolled to
+   its left edge. */
+.docx-preview .docx-wrapper {
+  align-items: safe center;
+  padding: 0;
+  background: none;
+}
+
+.viewer-body .docx-preview img {
+  max-width: none;
+  max-height: none;
+}
+
+/* The span the zoom is set on inside a text preview. */
+.viewer-text {
+  display: block;
+  color: inherit;
 }
 
 /* Direct child only: a notebook's per-cell <pre>s are nested inside .notebook and get

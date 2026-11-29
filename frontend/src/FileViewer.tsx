@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 import type { PptxViewer } from '@aiden0z/pptx-renderer'
 import 'highlight.js/styles/vs2015.css'
 import { extensionOf } from './api'
@@ -28,6 +29,24 @@ const ZOOM_STEP = 0.1
 const MIN_ZOOM = 0.25
 const MAX_ZOOM = 3
 
+// A previewed document is untrusted and its links land in this page, so only these keep
+// their address.
+const SAFE_LINK = /^(https?:|mailto:)/i
+
+function lockDownLinks(root: HTMLElement) {
+  for (const link of root.querySelectorAll('a')) {
+    const href = link.getAttribute('href') ?? ''
+    if (href.startsWith('#')) continue
+    if (SAFE_LINK.test(href)) {
+      // A new tab, so following a link never throws away the files loaded in this one.
+      link.target = '_blank'
+      link.rel = 'noopener noreferrer'
+    } else {
+      link.removeAttribute('href')
+    }
+  }
+}
+
 type LoadStatus =
   | { kind: 'loading' }
   | { kind: 'ready' }
@@ -42,10 +61,10 @@ const COPY_LABELS: Record<CopyState, string> = {
 }
 
 /**
- * Preview a file before it's converted. Images and PDFs render directly, pptx decks are
- * drawn slide by slide in the browser, heic photos are decoded to a JPEG in the browser
+ * Preview a file before it's converted. Images and PDFs render directly, pptx decks and
+ * docx documents are drawn in the browser, heic photos are decoded to a JPEG in the browser
  * first (no browser renders raw HEIC in an <img>), plain-text formats (csv, txt, sql, R,
- * md, Rmd, ipynb, json, toon) show as text. Anything else (docx, xlsx, ...) says so rather than
+ * md, Rmd, ipynb, json, toon) show as text. Anything else (xlsx, ...) says so rather than
  * showing nothing.
  */
 export default function FileViewer({ file, onClose }: FileViewerProps) {
@@ -53,6 +72,7 @@ export default function FileViewer({ file, onClose }: FileViewerProps) {
   const isImage = IMAGE_EXTS.includes(ext)
   const isPdf = ext === '.pdf'
   const isPptx = ext === '.pptx'
+  const isDocx = ext === '.docx'
   const isHeic = ext === '.heic'
   const isText = TEXT_EXTS.includes(ext)
   const isMarkdown = ext === '.md'
@@ -72,13 +92,17 @@ export default function FileViewer({ file, onClose }: FileViewerProps) {
   const [heicStatus, setHeicStatus] = useState<LoadStatus>({ kind: 'loading' })
   const pptxRef = useRef<HTMLDivElement>(null)
   const pptxViewerRef = useRef<PptxViewer | null>(null)
+  const [docxStatus, setDocxStatus] = useState<LoadStatus>({ kind: 'loading' })
+  const docxRef = useRef<HTMLDivElement>(null)
   // Null until the image loads and its natural size is known.
   const [naturalWidth, setNaturalWidth] = useState<number | null>(null)
-  // Fraction of natural size, e.g. 1 = 100%. Starts at whatever fits the preview box,
-  // computed once the image loads, then +/- step from there. For a pptx it is a fraction
-  // of the size that fits the box (1 = a slide fills the width), set once the deck loads.
+  // Fraction of natural size, e.g. 1 = 100%. An image or docx page starts at whatever
+  // fits the preview box, computed once it loads, and text starts at 1. For a pptx it is a
+  // fraction of the size that fits the box (1 = a slide fills the width). Null until the
+  // preview has loaded, and for the ones with no zoom buttons (a PDF brings its own).
   const [zoom, setZoom] = useState<number | null>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
+  const zoomStyle = { zoom: zoom ?? 1 }
 
   useEffect(() => {
     if (!isImage && !isPdf) return
@@ -130,7 +154,9 @@ export default function FileViewer({ file, onClose }: FileViewerProps) {
     // A stale read finishing after the file changed must not overwrite the new one.
     let active = true
     file.text().then((content) => {
-      if (active) setText(content)
+      if (!active) return
+      setText(content)
+      setZoom(1)
     })
     return () => {
       active = false
@@ -232,6 +258,48 @@ export default function FileViewer({ file, onClose }: FileViewerProps) {
     }
   }, [file, isPptx])
 
+  useEffect(() => {
+    const container = docxRef.current
+    if (!isDocx || !container) return
+    setDocxStatus({ kind: 'loading' })
+    // Its own div each run, so a render that finishes late draws into one already removed.
+    const target = document.createElement('div')
+    container.appendChild(target)
+    let active = true
+
+    async function render(box: HTMLDivElement) {
+      try {
+        // Loaded on demand so the renderer stays out of the initial bundle for everyone
+        // who never previews a document.
+        const { renderAsync } = await import('docx-preview')
+        await renderAsync(file, target, undefined, {
+          // HTML embedded in the file would go into an unsandboxed iframe and run its scripts.
+          renderAltChunks: false,
+          // The library never frees the object URLs it would otherwise make for images.
+          useBase64URL: true,
+        })
+        if (!active) return
+        lockDownLinks(target)
+        const page = target.querySelector<HTMLElement>('section.docx')
+        const fitScale = page ? Math.min(1, box.clientWidth / page.offsetWidth) : 1
+        setZoom(Math.max(MIN_ZOOM, fitScale))
+        setDocxStatus({ kind: 'ready' })
+      } catch (error) {
+        if (!active) return
+        setDocxStatus({
+          kind: 'error',
+          message: error instanceof Error ? error.message : 'unknown error',
+        })
+      }
+    }
+    void render(container)
+
+    return () => {
+      active = false
+      target.remove()
+    }
+  }, [file, isDocx])
+
   // The renderer scales relative to fitting the box too, so the fraction maps straight
   // onto its percent.
   useEffect(() => {
@@ -290,7 +358,7 @@ export default function FileViewer({ file, onClose }: FileViewerProps) {
         <div className="viewer-header">
           <span className="viewer-title" title={file.name}>{file.name}</span>
 
-          {(isImage || isHeic || isPptx) && zoom !== null && (
+          {zoom !== null && (
             <div className="viewer-zoom">
               <button
                 type="button"
@@ -360,6 +428,20 @@ export default function FileViewer({ file, onClose }: FileViewerProps) {
               )}
             </div>
           )}
+          {isDocx && (
+            <div className="docx-wrap">
+              <div className="docx-scroll">
+                {/* The renderer draws the pages into this div. */}
+                <div className="docx-preview" ref={docxRef} style={zoomStyle} />
+              </div>
+              {docxStatus.kind === 'loading' && <p className="muted docx-status">Loading...</p>}
+              {docxStatus.kind === 'error' && (
+                <p className="muted docx-status">
+                  Could not preview this document: {docxStatus.message}
+                </p>
+              )}
+            </div>
+          )}
           {isHeic && !url && (
             heicStatus.kind === 'error'
               ? <p className="muted">Could not preview this photo: {heicStatus.message}</p>
@@ -371,14 +453,24 @@ export default function FileViewer({ file, onClose }: FileViewerProps) {
               : isIpynb
                 ? (
                   notebook
-                    ? <Notebook notebook={notebook} highlightedCells={highlightedCells} />
-                    : <pre>{text}</pre>
+                    ? (
+                      <Notebook
+                        notebook={notebook}
+                        highlightedCells={highlightedCells}
+                        cellStyle={zoomStyle}
+                      />
+                    )
+                    : <pre><span className="viewer-text" style={zoomStyle}>{text}</span></pre>
                 )
                 : isR && highlightedR !== null
-                  ? <pre><code className="hljs" dangerouslySetInnerHTML={{ __html: highlightedR }} /></pre>
-                  : <pre className={isMarkdown ? 'markdown' : undefined}>{text}</pre>
+                  ? <pre><code className="hljs" style={zoomStyle} dangerouslySetInnerHTML={{ __html: highlightedR }} /></pre>
+                  : (
+                    <pre className={isMarkdown ? 'markdown' : undefined}>
+                      <span className="viewer-text" style={zoomStyle}>{text}</span>
+                    </pre>
+                  )
           )}
-          {!isImage && !isPdf && !isPptx && !isHeic && !isText && (
+          {!isImage && !isPdf && !isPptx && !isDocx && !isHeic && !isText && (
             <p className="muted">No preview available for this file type yet</p>
           )}
         </div>
@@ -390,16 +482,18 @@ export default function FileViewer({ file, onClose }: FileViewerProps) {
 function Notebook({
   notebook,
   highlightedCells,
+  cellStyle,
 }: {
   notebook: ParsedNotebook
   highlightedCells: Record<number, string>
+  cellStyle: CSSProperties
 }) {
   return (
     <div className="notebook">
       {notebook.cells.map((cell, index) => (
         // nbformat gives cells no stable id, and this list is only ever replaced
         // wholesale (a new file parsed), never reordered in place.
-        <div key={index} className={`nb-cell nb-${cell.type}`}>
+        <div key={index} className={`nb-cell nb-${cell.type}`} style={cellStyle}>
           {cell.type === 'code' && cell.executionCount !== null && (
             <span className="nb-label">In [{cell.executionCount}]:</span>
           )}
