@@ -391,7 +391,7 @@ def test_page_drops_a_partial_prompt_echo_with_curly_apostrophes(monkeypatch: py
 
 @pytest.mark.parametrize(
     ("model", "expected_prompt"),
-    [("glm-ocr:latest", llm_pdf_md.OCR_PROMPT), ("qwen3.5:2b", "Transcribe this page.")],
+    [("glm-ocr:q8_0", llm_pdf_md.OCR_PROMPT), ("qwen3.5:2b", "Transcribe this page.")],
 )
 def test_page_sends_an_ocr_model_the_short_prompt(
     model: str, expected_prompt: str, monkeypatch: pytest.MonkeyPatch
@@ -462,13 +462,13 @@ def test_list_ollama_models_sorts_by_size_with_effective_size_tags_next_to_plain
 def test_list_ollama_models_puts_a_model_with_no_size_in_its_tag_where_its_known_size_belongs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    names = ["qwen3.5:2b", "glm-ocr:latest", "unsized:latest"]
+    names = ["qwen3.5:2b", "glm-ocr:q8_0", "unsized:latest"]
     monkeypatch.setattr(
         llm_pdf_md.requests,
         "get",
         lambda *a, **k: FakeResponse({"models": [{"name": n} for n in names]}),
     )
-    assert llm_pdf_md.list_ollama_models() == ["glm-ocr:latest", "qwen3.5:2b", "unsized:latest"]
+    assert llm_pdf_md.list_ollama_models() == ["glm-ocr:q8_0", "qwen3.5:2b", "unsized:latest"]
 
 
 # --- _prompt_for_local_model -----------------------------------------------------------
