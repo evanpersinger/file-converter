@@ -37,12 +37,15 @@ OpenAI, or Anthropic (the last two cost money and need `OPENAI_API_KEY` or
 - **Word** to Markdown, PDF, text
 - **PowerPoint** to PDF, Markdown
 - **Markdown, HTML, TXT, SQL, Jupyter, R Markdown** to PDF
-- **Markdown, HTML** to each other
-- **Markdown** to Word
-- **Excel, CSV** to each other and to Markdown, CSV to JSON and back
-- **Excel** to PDF
+- **Markdown** to HTML, Word
+- **HTML** to Markdown, SVG
+- **R** to R Markdown
+- **Excel** to CSV, Markdown, PDF
+- **CSV** to Excel, Markdown, JSON
+- **JSON** to CSV
 - **JSON and TOON** to each other, TOON to Markdown or PDF, and the tables in Markdown or PDF to TOON
 - **JPG, PNG, GIF, WebP, HEIC** to PDF, PNG, JPG, WebP, SVG, Markdown or text (which ones depends on the source)
+- **BMP, TIFF** to Markdown or text
 - **SVG** to PDF, PNG
 - **MP4, MP3, WAV, M4A** to Markdown: speech (Whisper, downloaded on first use), plus on-screen
   text (OCR) for MP4, under the Video / Audio option on the LLM tab
@@ -59,7 +62,7 @@ Only the conversion you use needs its tool:
 ```bash
 brew install libmagic                   # web UI server, always needed
 brew install tesseract                  # OCR
-brew install pandoc                     # Word and Markdown conversions
+brew install pandoc                     # Word, Markdown and HTML conversions
 brew install --cask mactex              # Markdown and Jupyter to PDF
 brew install --cask libreoffice         # Word and Excel to PDF, PowerPoint
 brew install r                          # R Markdown, plus the rmarkdown R package
@@ -90,6 +93,9 @@ Tests that need a missing tool are skipped, not failed. CI installs `libmagic`, 
   so open the UI at `http://localhost:3004` (or `127.0.0.1`), not a LAN address.
 - Converting a file again overwrites the old output, and the script prints a message when it does.
 - Combine only works on files that share one extension, and keeps the order you added them.
+- Markdown to Word, and Markdown to PDF on macOS, can't use pictures from elsewhere on your
+  computer. Keep them in the Markdown file's folder, or add them in the web UI's Images box.
+- Excel to PDF puts each sheet on one page, as large as the sheet needs.
 - A file to convert is capped at 500 MB, and a video or audio file at 5 GB. Combine takes up to 500 MB across all its files.
 - The web UI runs up to 4 conversions at once. A fifth (another tab, say) waits for a free
   slot, and the progress bar says "Waiting for another conversion...".
