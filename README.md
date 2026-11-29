@@ -37,7 +37,7 @@ OpenAI, or Anthropic (the last two cost money and need `OPENAI_API_KEY` or
 - **Word** to Markdown, PDF, text
 - **PowerPoint** to PDF, Markdown
 - **Markdown, HTML, TXT, SQL, Jupyter, R Markdown** to PDF
-- **Markdown** to HTML
+- **Markdown, HTML** to each other
 - **Excel, CSV** to each other and to Markdown, CSV to JSON and back
 - **JSON and TOON** to each other, TOON to Markdown or PDF, and the tables in Markdown or PDF to TOON
 - **JPG, PNG, GIF, WebP, HEIC** to PDF, PNG, JPG, WebP, SVG, Markdown or text (which ones depends on the source)
