@@ -54,6 +54,7 @@ import heic_jpg
 import heic_md
 import heic_pdf
 import heic_png
+import html_md
 import html_pdf
 import html_svg
 import image_md
@@ -644,6 +645,9 @@ REGISTRY: list[Conversion] = [
     Conversion((".html", ".htm"), "html->svg", "SVG", ".svg",
                via_params(lambda s, i, o: html_svg.convert_html_to_svg(i, o)),
                requires=("chrome",)),
+    Conversion((".html", ".htm"), "html->md", "Markdown", ".md",
+               via_params(lambda s, i, o: html_md.convert_html_to_markdown(i, o)),
+               requires=("pandoc",)),
     Conversion((".sql",), "sql->pdf", "PDF", ".pdf",
                via_params(lambda s, i, o: sql_pdf.convert_sql_files(i, o))),
     Conversion((".ipynb",), "ipynb->pdf", "PDF", ".pdf",
