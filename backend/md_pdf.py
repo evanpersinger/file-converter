@@ -854,6 +854,7 @@ def _extract_bad_command(err):
 # shortcut: a pandoc or filter installed elsewhere in a home folder is blocked, add it here.
 _HOME_TOOL_FOLDERS = (
     "Library/Fonts", ".pandoc", ".local/share/pandoc", ".nvm", ".cache/puppeteer",
+    "Library/pnpm",  # where `pnpm add -g mermaid-filter`, the README's command, installs it
 )
 _TEX_FOLDERS = "-expand-var=$TEXMFROOT:$TEXMFHOME:$TEXMFVAR:$TEXMFCONFIG:$TEXMFLOCAL"
 
