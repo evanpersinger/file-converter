@@ -19,7 +19,7 @@ import pytest
 from PIL import Image
 
 import md_pdf
-from external_tool import ToolTimeout
+from external_tool import ToolTimeout, run_tool
 from md_pdf import (
     _TEXT_DOLLAR,
     LATEX_HEADER,
@@ -34,6 +34,7 @@ from md_pdf import (
     _is_ascii_diagram_line,
     _merge_touching_math,
     _pandoc_once,
+    _sandboxed,
     _stash_indented_code,
     clean_control_chars,
     convert_md_to_pdf,
@@ -1502,6 +1503,8 @@ def fake_tool(
         return subprocess.CompletedProcess(command, returncode, stdout, stderr)
 
     monkeypatch.setattr("md_pdf.run_tool", run)
+    # So `command` is pandoc's own, the sandbox has its own test
+    monkeypatch.setattr("md_pdf._sandboxed", lambda command, folder: command)
     return seen
 
 
@@ -1539,15 +1542,30 @@ def test_a_mermaid_filter_is_added_to_the_command(monkeypatch: pytest.MonkeyPatc
     assert seen["command"][-2:] == ["--filter", "/bin/mermaid-filter"]
 
 
-def test_xelatex_is_told_to_refuse_absolute_and_parent_paths(
+def test_xelatex_runs_with_its_paranoid_file_setting(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """openin_any=p stops a \\input{/some/file} in the markdown pulling a local file in."""
+    """TeX's own limit, kept next to the sandbox. It does not stop a full path."""
     seen = fake_tool(monkeypatch, create=tmp_path / "out.pdf")
 
     _pandoc_once("# hi", tmp_path / "out.pdf", PANDOC_FROM, "h.tex", None)
 
     assert seen["env"]["openin_any"] == "p"
+
+
+@pytest.mark.skipif(
+    sys.platform != "darwin" or not __file__.startswith("/Users/"),
+    reason="the sandbox is macOS only and guards /Users",
+)
+def test_the_sandbox_reads_the_markdowns_folder_but_no_other_personal_file() -> None:
+    # This file is under /Users, so it stands in for a personal one
+    this_file = Path(__file__)
+
+    blocked = run_tool(_sandboxed(["cat", str(this_file)], None))
+    allowed = run_tool(_sandboxed(["cat", str(this_file)], this_file.parent))
+
+    assert blocked.returncode != 0
+    assert allowed.returncode == 0
 
 
 def test_the_temp_markdown_file_is_removed_after_the_run(
@@ -1570,6 +1588,7 @@ def test_the_temp_markdown_file_is_removed_when_the_tool_raises(
         raise ToolTimeout("pandoc took longer than 300 seconds")
 
     monkeypatch.setattr("md_pdf.run_tool", run)
+    monkeypatch.setattr("md_pdf._sandboxed", lambda command, folder: command)
 
     with pytest.raises(ToolTimeout):
         _pandoc_once("# hi", tmp_path / "out.pdf", PANDOC_FROM, "h.tex", None)

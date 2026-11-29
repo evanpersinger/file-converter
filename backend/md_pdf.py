@@ -849,6 +849,51 @@ def _extract_bad_command(err):
     return f"\\{cmds[-1]}" if cmds else None
 
 
+# Folders in a home folder that a render has to read: fonts, pandoc's own settings, and
+# mermaid-filter's Node and browser.
+# shortcut: a pandoc or filter installed elsewhere in a home folder is blocked, add it here.
+_HOME_TOOL_FOLDERS = (
+    "Library/Fonts", ".pandoc", ".local/share/pandoc", ".nvm", ".cache/puppeteer",
+)
+_TEX_FOLDERS = "-expand-var=$TEXMFROOT:$TEXMFHOME:$TEXMFVAR:$TEXMFCONFIG:$TEXMFLOCAL"
+
+
+def _tool_folders() -> list[Path]:
+    """The folders pandoc and TeX need, wherever they are installed."""
+    home = Path.home()
+    folders = [home / name for name in _HOME_TOOL_FOLDERS]
+    if which("kpsewhich"):
+        listed = run_tool(["kpsewhich", _TEX_FOLDERS]).stdout.strip().split(":")
+        folders += [Path(folder).expanduser() for folder in listed if folder]
+    # A TeX setting that points at the home folder, or above it, would open up everything.
+    return [folder for folder in folders if not home.is_relative_to(folder)]
+
+
+def _sandboxed(command: list[str], folder: Path | None) -> list[str]:
+    """On macOS, the command wrapped so it can't read personal files.
+
+    Raw LaTeX or an image link in an upload can name any file, and TeX prints it into the
+    PDF. Nothing under /Users or /Volumes can be read except `folder`, where the Markdown
+    is, and what the tools need. Other systems get the command back unchanged.
+    """
+    if sys.platform != "darwin":
+        return command
+
+    rules = [
+        "(version 1)",
+        "(allow default)",
+        '(deny file-read-data (subpath "/Users") (subpath "/Volumes"))',
+        "(allow file-read-data (vnode-type DIRECTORY))",  # finding the working folder
+    ]
+    params = []
+    readable = _tool_folders() + ([Path(folder)] if folder else [])
+    for index, path in enumerate(readable):
+        # Passed as a parameter, so a quote in a path can't rewrite the rules
+        params += ["-D", f"READ{index}={os.path.realpath(path)}"]
+        rules.append(f'(allow file-read-data (subpath (param "READ{index}")))')
+    return ["sandbox-exec", *params, "-p", "".join(rules), *command]
+
+
 def _pandoc_once(md_text, output_path, from_fmt, header_path, mermaid_filter, resource_dir=None):
     """Run pandoc once on md_text. Returns (ok, error_message).
 
@@ -875,9 +920,8 @@ def _pandoc_once(md_text, output_path, from_fmt, header_path, mermaid_filter, re
         cmd += ["--filter", mermaid_filter]
 
     try:
-        # openin_any=p makes xelatex refuse absolute and parent-directory paths, so a
-        # \input{/some/file} in an upload can't pull a local file into the PDF.
-        result = run_tool(cmd, env={**os.environ, "openin_any": "p"})
+        # openin_any=p is TeX's own file limit. It does not stop a full path, the sandbox does.
+        result = run_tool(_sandboxed(cmd, resource_dir), env={**os.environ, "openin_any": "p"})
     finally:
         try:
             os.unlink(temp_md_path)
