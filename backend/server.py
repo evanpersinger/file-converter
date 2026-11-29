@@ -65,6 +65,7 @@ import jpg_png
 import jpg_svg
 import jpg_txt
 import jpg_webp
+import json_csv
 import json_toon
 import llm_md
 import llm_pdf_md
@@ -448,6 +449,8 @@ REGISTRY: list[Conversion] = [
                note="One CSV per sheet. Multi-sheet workbooks come back as a zip"),
     Conversion((".xlsx",), "xlsx->md", "Markdown", ".md",
                via_params(lambda s, i, o: xlsx_md.convert_xlsx_to_markdown(i, o))),
+    Conversion((".json",), "json->csv", "CSV", ".csv",
+               via_params(lambda s, i, o: json_csv.convert_json_to_csv(i, o))),
     Conversion((".json",), "json->toon", "TOON", ".toon",
                via_params(lambda s, i, o: json_toon.convert_json_to_toon(i, o))),
     Conversion((".toon",), "toon->json", "JSON", ".json",
