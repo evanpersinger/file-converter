@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import JSZip from 'jszip'
 import {
   cancelConversion, combine, convert, detect, extensionOf, getCloudModels, getFormats, getLocalModels,
   getSpeechModels, isImage,
@@ -67,6 +68,18 @@ const canonical = (ext: string) => EXT_ALIASES[ext] ?? ext
 // Gap between the downloads Download All starts. Browsers can drop downloads that fire
 // back to back, so each one waits its turn.
 const DOWNLOAD_GAP_MS = 300
+
+const ZIP_NAME = 'converted.zip'
+
+// How long the zip stays in memory after its download starts, so the browser can read it.
+const ZIP_URL_LIFETIME_MS = 60_000
+
+function saveFile(url: string, filename: string) {
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+}
 
 const blockedReason = (dep: { reason: string; hint?: string }) =>
   dep.hint ? `${dep.reason}. ${dep.hint}` : dep.reason
@@ -259,6 +272,9 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
   // Set by Cancel, checked before each file in convertAll's loop so a multi-file batch
   // stops picking up new files.
   const cancelledBatch = useRef(false)
+  // Kept apart from `status`, so zipping never overwrites a running conversion's state.
+  const [zipping, setZipping] = useState(false)
+  const [zipError, setZipError] = useState<string | null>(null)
 
   useEffect(() => {
     getFormats().then(setFormats).catch((e: Error) => setLoadError(e.message))
@@ -313,6 +329,7 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
   const distinctExts = [...new Set(files.map((f) => canonical(extensionOf(f.name))))]
   const mixedExtensions = files.length >= 2 && distinctExts.length > 1
   const canCombine = files.length >= 2 && !mixedExtensions
+  const canZip = (result?.downloads.length ?? 0) >= 2
   const busy = status.kind === 'converting' || status.kind === 'combining'
 
   // Which conversion owns a format button. Registry order decides: pdf->md is
@@ -404,13 +421,32 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
 
   function downloadAll() {
     result?.downloads.forEach((d, index) => {
-      setTimeout(() => {
-        const link = document.createElement('a')
-        link.href = d.url
-        link.download = d.filename
-        link.click()
-      }, index * DOWNLOAD_GAP_MS)
+      setTimeout(() => saveFile(d.url, d.filename), index * DOWNLOAD_GAP_MS)
     })
+  }
+
+  // Puts every listed result in one zip, numbering files that share a name.
+  // shortcut: JSZip can't write Zip64, switch libraries if results ever pass 4 GB.
+  async function downloadZip() {
+    if (!result) return
+    setZipping(true)
+    setZipError(null)
+    try {
+      const zip = new JSZip()
+      const added: Download[] = []
+      for (const d of result.downloads) {
+        const filename = uniqueName(d.filename, added)
+        added.push({ ...d, filename })
+        zip.file(filename, d.blob)
+      }
+      const url = URL.createObjectURL(await zip.generateAsync({ type: 'blob' }))
+      saveFile(url, ZIP_NAME)
+      setTimeout(() => URL.revokeObjectURL(url), ZIP_URL_LIFETIME_MS)
+    } catch (e) {
+      setZipError(`Could not make the zip: ${(e as Error).message}`)
+    } finally {
+      setZipping(false)
+    }
   }
 
   function removeAt(index: number) {
@@ -930,6 +966,12 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
             </button>
           </span>
 
+          <span className="tip" data-tip={canZip ? undefined : 'Zipping needs two or more results'}>
+            <button type="button" onClick={downloadZip} disabled={!canZip || zipping}>
+              {zipping ? 'Zipping...' : 'Download Zip'}
+            </button>
+          </span>
+
           {status.kind === 'converting' && (
             <span className="tip">
               <button type="button" onClick={cancelCurrentJob} disabled={cancelling}>
@@ -983,6 +1025,7 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
         ))}
 
         {status.kind === 'error' && <pre className="error">{status.message}</pre>}
+        {result && zipError && <pre className="error">{zipError}</pre>}
       </main>
 
       <aside className="log-panel">

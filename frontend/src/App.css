@@ -509,11 +509,12 @@ h2 {
   margin-top: 1.5rem;
 }
 
-/* Under Convert and Combine: Clear and Download All, both acting on the converted
-   files. They share the row like Convert and Combine, and the same height, since Clear
-   carries a second line. */
+/* Under Convert and Combine: Clear, Download All, Download Zip and, mid-conversion,
+   Cancel. They wrap onto a second row rather than squeeze, and a row shares one height,
+   since Clear carries a second line. */
 .result-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 1rem;
   margin-top: 0.5rem;
 }
@@ -521,7 +522,7 @@ h2 {
 /* Each button sits in a .tip wrapper that is a container, so its text shrinks with the
    button the way .action's does. Stretched to the tallest button, which the button fills. */
 .result-actions .tip {
-  flex: 1 1 12rem;
+  flex: 1 1 9rem;
   container-type: inline-size;
 }
 
