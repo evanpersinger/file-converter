@@ -89,13 +89,14 @@ function mergeDownloads(
 }
 
 // A name none of the listed downloads has: report_combined.txt, then report_combined_2.txt,
-// report_combined_3.txt and so on.
+// report_combined_3.txt and so on. Case is ignored, since macOS treats a.txt and A.txt as
+// the same file.
 function uniqueName(filename: string, taken: Download[]): string {
-  const names = new Set(taken.map((d) => d.filename))
+  const names = new Set(taken.map((d) => d.filename.toLowerCase()))
   const ext = extensionOf(filename)
   const stem = filename.slice(0, filename.length - ext.length)
   let name = filename
-  for (let n = 2; names.has(name); n++) name = `${stem}_${n}${ext}`
+  for (let n = 2; names.has(name.toLowerCase()); n++) name = `${stem}_${n}${ext}`
   return name
 }
 
