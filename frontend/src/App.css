@@ -416,8 +416,8 @@ h2 {
   display: grid;
   place-content: center;
   flex: none;
-  width: 1.75rem;
-  height: 1.75rem;
+  width: 1.35rem;
+  height: 1.35rem;
   margin: 0;
   background: transparent;
   border: 2px solid var(--text);
@@ -428,11 +428,11 @@ h2 {
 
 .llm-route .option input:checked::before {
   content: '\00d7';
-  font-size: 2rem;
+  font-size: 1.5rem;
   line-height: 1;
 }
 
-/* Lighter than a disabled button, so the note saying why stays readable. */
+/* Lighter than a disabled button, so the label stays readable. */
 .option:has(input:disabled) {
   opacity: 0.6;
   cursor: not-allowed;

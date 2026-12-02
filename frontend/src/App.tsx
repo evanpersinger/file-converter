@@ -763,11 +763,9 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
                     />
                     <span>
                       Skip images without text
-                      <span className="muted note">
-                        {canSkipPictures
-                          ? 'The model may not always follow this.'
-                          : `Needs a PDF, ${name} and an open source model (not glm-ocr).`}
-                      </span>
+                      {canSkipPictures && (
+                        <span className="muted note">The model may not always follow this.</span>
+                      )}
                     </span>
                   </label>
                 )}
