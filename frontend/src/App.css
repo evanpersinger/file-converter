@@ -409,13 +409,27 @@ h2 {
   cursor: pointer;
 }
 
-/* Light scheme, since the page's dark one draws an empty box that disappears into the red. */
+/* Drawn here instead of natively: the native box disappears into the red, and ticks
+   where this one shows an x. */
 .llm-route .option input {
-  color-scheme: light;
+  appearance: none;
+  display: grid;
+  place-content: center;
   flex: none;
   width: 1.75rem;
   height: 1.75rem;
   margin: 0;
+  background: transparent;
+  border: 2px solid var(--text);
+  border-radius: 4px;
+  color: var(--text);
+  cursor: inherit;
+}
+
+.llm-route .option input:checked::before {
+  content: '\00d7';
+  font-size: 2rem;
+  line-height: 1;
 }
 
 /* Lighter than a disabled button, so the note saying why stays readable. */
