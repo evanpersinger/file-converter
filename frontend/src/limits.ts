@@ -3,21 +3,27 @@ import { extensionOf } from './api'
 const MB = 1024 * 1024
 const GB = 1024 * MB
 
-// MAX_CONVERT_BYTES, MAX_VIDEO_BYTES and MAX_COMBINE_BYTES in server.py, repeated so an
-// oversize file is reported before it uploads. The server still refuses anything over them.
-// The batch limit is the UI's alone, since the server only ever sees one file per request.
+// MAX_CONVERT_BYTES, MAX_VIDEO_BYTES, MAX_PPTX_BYTES and MAX_COMBINE_BYTES in server.py,
+// repeated so an oversize file is reported before it uploads. The server still refuses
+// anything over them. The batch limit is the UI's alone, since the server only ever sees
+// one file per request.
 const MAX_CONVERT_BYTES = 500 * MB
 const MAX_VIDEO_BYTES = 5 * GB
+const MAX_PPTX_BYTES = 1.5 * GB
 const MAX_BATCH_BYTES = 500 * MB
 const MAX_COMBINE_BYTES = 500 * MB
 // MAX_IMAGE_BYTES in server.py, the most the images sent along with one file take together.
 const MAX_IMAGE_BYTES = 100 * MB
 
-// The types the server gives the bigger video limit: videos and audio.
+// The types the server gives a bigger limit.
 const MEDIA_EXTS = ['.mp4', '.mp3', '.wav', '.m4a']
+const PPTX_EXTS = ['.pptx', '.ppt']
 
-const isMedia = (file: File) => MEDIA_EXTS.includes(extensionOf(file.name))
-const convertLimit = (file: File) => (isMedia(file) ? MAX_VIDEO_BYTES : MAX_CONVERT_BYTES)
+const convertLimit = (file: File) => {
+  const ext = extensionOf(file.name)
+  if (MEDIA_EXTS.includes(ext)) return MAX_VIDEO_BYTES
+  return PPTX_EXTS.includes(ext) ? MAX_PPTX_BYTES : MAX_CONVERT_BYTES
+}
 
 // A limit as it reads in a message: whole gigabytes as GB, anything else as MB.
 const sizeLabel = (bytes: number) =>
@@ -37,8 +43,9 @@ export function convertLimitMessage(files: File[]): string | null {
     // Converting needs one format for every file, so they all share the first one's limit.
     return `${names} ${verb} over the ${sizeLabel(convertLimit(tooBig[0]))} limit for converting a file. Remove ${tooBig.length === 1 ? 'it' : 'them'} to continue.`
   }
-  // Videos and audio are left out of the total, each one is held to its own limit above.
-  if (totalSize(files.filter((file) => !isMedia(file))) > MAX_BATCH_BYTES) {
+  // Files with a bigger limit are left out of the total, each one is held to its own above.
+  const batched = files.filter((file) => convertLimit(file) === MAX_CONVERT_BYTES)
+  if (totalSize(batched) > MAX_BATCH_BYTES) {
     return `These files add up to more than ${MAX_BATCH_BYTES / MB} MB. Convert them in smaller batches.`
   }
   return null

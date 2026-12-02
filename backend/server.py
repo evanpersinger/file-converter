@@ -109,7 +109,7 @@ BACKEND = Path(__file__).resolve().parent
 REPO = BACKEND.parent
 JOBS_ROOT = (REPO / ".webui_jobs").resolve()
 # The largest file a conversion takes, and the most a combine takes across all its files.
-# Video gets its own limit, since video files run much larger than the rest.
+# Video and PowerPoint get their own limits, since those files run much larger than the rest.
 MAX_CONVERT_BYTES = 500 * 1024 * 1024  # 500 MB
 MAX_COMBINE_BYTES = 500 * 1024 * 1024  # 500 MB
 # The most the images sent along with one Markdown file take, across all of them, and the
@@ -117,6 +117,7 @@ MAX_COMBINE_BYTES = 500 * 1024 * 1024  # 500 MB
 MAX_IMAGE_BYTES = 100 * 1024 * 1024  # 100 MB
 IMAGE_EXTS = (".png", ".jpg", ".jpeg")
 MAX_VIDEO_BYTES = 5 * 1024 * 1024 * 1024  # 5 GB
+MAX_PPTX_BYTES = 1536 * 1024 * 1024  # 1.5 GB
 UPLOAD_CHUNK_BYTES = 1024 * 1024
 # Room above the limits for the multipart framing and form fields around the files.
 MULTIPART_OVERHEAD_BYTES = 1024 * 1024
@@ -413,6 +414,8 @@ class Conversion:
     # MAX_CONVERT_BYTES. A flag rather than a number, so the limit is read when a request
     # comes in and not frozen into the registry.
     large_upload: bool = False
+    # The same for MAX_PPTX_BYTES.
+    pptx_upload: bool = False
     # True for a conversion whose input links to images (IMAGE_EXTS), which are uploaded with
     # it and staged next to it so the links resolve.
     takes_images: bool = False
@@ -422,7 +425,9 @@ class Conversion:
 
 
 def _upload_limit(conv: Conversion) -> int:
-    return MAX_VIDEO_BYTES if conv.large_upload else MAX_CONVERT_BYTES
+    if conv.large_upload:
+        return MAX_VIDEO_BYTES
+    return MAX_PPTX_BYTES if conv.pptx_upload else MAX_CONVERT_BYTES
 
 
 def _size_label(size: int) -> str:
@@ -547,10 +552,11 @@ REGISTRY: list[Conversion] = [
     # --- office --------------------------------------------------------------
     Conversion((".pptx", ".ppt"), "pptx->md", "Markdown", ".md",
                via_params(lambda s, i, o: pptx_md.convert_pptx_to_markdown(i, o)),
+               pptx_upload=True,
                note="An old .ppt needs LibreOffice installed, a .pptx does not"),
     Conversion((".pptx", ".ppt"), "pptx->pdf", "PDF", ".pdf",
                via_params(lambda s, i, o: pptx_pdf.convert_pptx_to_pdf(i, o)),
-               requires=("libreoffice",)),
+               requires=("libreoffice",), pptx_upload=True),
     Conversion((".docx",), "docx->md", "Markdown", ".md",
                via_params(lambda s, i, o: docx_md.convert_docx_to_markdown(i, o)),
                requires=("pandoc",),

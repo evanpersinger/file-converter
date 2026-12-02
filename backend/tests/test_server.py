@@ -1048,6 +1048,27 @@ def test_a_video_over_the_convert_limit_is_taken(
     assert response.content == b"done"
 
 
+def test_a_powerpoint_over_the_convert_limit_is_taken(
+    client: TestClient, jobs_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(server, "MAX_CONVERT_BYTES", 1024 * 1024)
+
+    def fake_convert(input_dir: Path, output_dir: Path) -> str:
+        (Path(output_dir) / "deck.md").write_text("done")
+        return "ok"
+
+    monkeypatch.setattr(server.pptx_md, "convert_pptx_to_markdown", fake_convert)
+
+    response = client.post(
+        "/api/convert",
+        data={"target": "pptx->md"},
+        files={"file": ("deck.pptx", b"a" * (2 * 1024 * 1024))},
+    )
+
+    assert response.status_code == 200
+    assert response.content == b"done"
+
+
 def test_a_video_over_the_video_limit_is_rejected(
     client: TestClient, jobs_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

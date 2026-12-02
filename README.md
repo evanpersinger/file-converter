@@ -96,7 +96,7 @@ Tests that need a missing tool are skipped, not failed. CI installs `libmagic`, 
 - Markdown to Word, and Markdown to PDF on macOS, can't use pictures from elsewhere on your
   computer. Keep them in the Markdown file's folder, or add them in the web UI's Images box.
 - Excel to PDF puts each sheet on one page, as large as the sheet needs.
-- A file to convert is capped at 500 MB, and a video or audio file at 5 GB. Combine takes up to 500 MB across all its files.
+- A file to convert is capped at 500 MB, a PowerPoint at 1.5 GB, and a video or audio file at 5 GB. Combine takes up to 500 MB across all its files.
 - The web UI runs up to 4 conversions at once. A fifth (another tab, say) waits for a free
   slot, and the progress bar says "Waiting for another conversion...".
 - Long PDFs on the LLM tab: the Claude path caps at about 100 pages (32 MB). A reply cut
