@@ -409,6 +409,21 @@ h2 {
   cursor: pointer;
 }
 
+/* Light scheme, since the page's dark one draws an empty box that disappears into the red. */
+.llm-route .option input {
+  color-scheme: light;
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin: 0;
+}
+
+/* Lighter than a disabled button, so the note saying why stays readable. */
+.option:has(input:disabled) {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .note {
   display: block;
   font-size: 0.8rem;

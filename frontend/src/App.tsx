@@ -117,18 +117,25 @@ function uniqueName(filename: string, taken: Download[]): string {
 // route for each provider, and the model picked decides which one runs, so it is listed
 // once however many routes it has. Read off the map rather than hardcoded, so the buttons
 // show before a file is chosen and a new script adds its own. The caption comes from
-// whichever of its routes has one.
-function llmScriptsIn(formats: FormatMap | null): { script: string; caption?: string }[] {
+// whichever of its routes has one. A format gets the skip images checkbox when any of its
+// routes can do it.
+function llmScriptsIn(
+  formats: FormatMap | null,
+): { script: string; caption?: string; takesSkipPictures: boolean }[] {
   const routes = formats
     ? [...Object.values(formats.byExtension), ...Object.values(formats.unavailable)].flat()
     : []
   const captions = new Map<string, string | undefined>()
+  const skipping = new Set<string>()
   for (const route of routes) {
     if (route.group === 'llm' && route.script) {
       captions.set(route.script, captions.get(route.script) ?? route.caption)
+      if (route.takesSkipPictures) skipping.add(route.script)
     }
   }
-  return [...captions].map(([script, caption]) => ({ script, caption }))
+  return [...captions].map(([script, caption]) => ({
+    script, caption, takesSkipPictures: skipping.has(script),
+  }))
 }
 
 function localGroup(models: LocalModel[] | null): ModelGroupData {
@@ -721,7 +728,7 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
         <h2>Markdown (MD)</h2>
 
         <div className="llm-routes">
-          {llmScripts.map(({ script: name, caption }) => {
+          {llmScripts.map(({ script: name, caption, takesSkipPictures }) => {
             const available = llmTargets.some((t) => t.script === name)
             const dep = llmBlocked.find((u) => u.script === name)
             const why = available
@@ -745,24 +752,29 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
                   </button>
                 </span>
                 {caption && <p className="muted note">{caption}</p>}
+                {/* Always shown, so it can be found. Greyed out until the picks allow it. */}
+                {takesSkipPictures && (
+                  <label className="option">
+                    <input
+                      type="checkbox"
+                      disabled={!canSkipPictures}
+                      checked={canSkipPictures && skipPictures}
+                      onChange={(e) => setSkipPictures(e.target.checked)}
+                    />
+                    <span>
+                      Skip images without text
+                      <span className="muted note">
+                        {canSkipPictures
+                          ? 'The model may not always follow this.'
+                          : `Needs a PDF, ${name} and an open source model (not glm-ocr).`}
+                      </span>
+                    </span>
+                  </label>
+                )}
               </div>
             )
           })}
         </div>
-
-        {canSkipPictures && (
-          <label className="option">
-            <input
-              type="checkbox"
-              checked={skipPictures}
-              onChange={(e) => setSkipPictures(e.target.checked)}
-            />
-            <span>
-              Skip pictures without text
-              <span className="muted note">The model may not always follow this.</span>
-            </span>
-          </label>
-        )}
       </aside>
 
       <main className={tab === 'convert' ? 'compact' : undefined}>

@@ -26,6 +26,7 @@ export interface Unavailable {
   caption?: string
   script: string | null
   provider: string | null
+  takesSkipPictures?: boolean
   reason: string
   hint?: string
 }
