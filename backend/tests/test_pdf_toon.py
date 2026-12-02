@@ -148,6 +148,22 @@ def test_a_table_that_runs_over_several_pages_is_one_table(work_dirs: WorkDirs) 
     assert toon_format.loads(convert(work_dirs)) == rows
 
 
+def test_a_table_that_runs_over_pages_without_repeating_its_header_is_one_table(
+    work_dirs: WorkDirs,
+) -> None:
+    """With no header on the next page, the table is recognised by where it sits: the same
+    columns, running down to the bottom of one page and on from the top of the next."""
+    input_dir, _ = work_dirs
+    body = [[str(n), f"Person {n}"] for n in range(1, 101)]
+    pdf_from_tables(input_dir / "data.pdf", [[["id", "name"], *body]])
+    with fitz.open(input_dir / "data.pdf") as doc:
+        assert doc.page_count > 1
+
+    assert toon_format.loads(convert(work_dirs)) == [
+        {"id": n, "name": f"Person {n}"} for n in range(1, 101)
+    ]
+
+
 def test_two_tables_are_named_by_position(work_dirs: WorkDirs) -> None:
     pdf_from_toon(work_dirs, "a[1]{x,y}:\n  1,2\nb[1]{z,w}:\n  3,4\n")
 
