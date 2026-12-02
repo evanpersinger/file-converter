@@ -270,7 +270,7 @@ def capture_output(buffer: io.StringIO) -> Iterator[None]:
 def via_model_params(call: Callable):
     """The LLM conversions: the converter takes input_dir / output_dir / should_cancel
     arguments, and the user picks the model. `call` receives the staged path, the model
-    name, the job's folders and the cancel check.
+    name, the job's folders and the cancel check, then any options the conversion takes.
 
     The OpenAI path in llm_pdf_md only imports vision_parse when it runs, so a uvloop event
     loop breaks that one conversion at call time instead of at server startup. Run with
@@ -278,9 +278,9 @@ def via_model_params(call: Callable):
     """
     def invoke(
         job_in: Path, job_out: Path, staged: Path, model: str,
-        should_cancel: Callable[[], bool],
+        should_cancel: Callable[[], bool], *options,
     ):
-        return call(staged, model, job_in, job_out, should_cancel)
+        return call(staged, model, job_in, job_out, should_cancel, *options)
     return invoke
 
 
@@ -419,6 +419,8 @@ class Conversion:
     # True for a conversion whose input links to images (IMAGE_EXTS), which are uploaded with
     # it and staged next to it so the links resolve.
     takes_images: bool = False
+    # True for a conversion the user can tell to leave out pictures with no text.
+    takes_skip_pictures: bool = False
     # True for a conversion with no model whose `invoke` still takes the cancel check, so it
     # can stop early. The ones that take a model always get it.
     takes_cancel: bool = False
@@ -496,9 +498,9 @@ REGISTRY: list[Conversion] = [
     # The LLM conversions: two scripts (typed PDFs, handwriting) times three providers.
     # Local first within each script, so the free route is the one listed first.
     Conversion((".pdf",), "pdf->md-local", "Markdown (Open Source model, free)", ".md",
-               via_model_params(lambda s, model, i, o, cancel: (
-                   llm_pdf_md.convert_pdf_to_markdown_local(model, i, o, cancel))),
-               requires=("ollama",), takes_model=True, group="llm",
+               via_model_params(lambda s, model, i, o, cancel, skip_pictures: (
+                   llm_pdf_md.convert_pdf_to_markdown_local(model, i, o, cancel, skip_pictures))),
+               requires=("ollama",), takes_model=True, takes_skip_pictures=True, group="llm",
                script="Typed PDF", provider="local",
                caption="Used for regular PDFs",
                note="Runs on your machine through Ollama. Free, but slow, and the model has to be downloaded first"),
@@ -740,6 +742,8 @@ def formats() -> dict:
                 entry["caption"] = conv.caption
             if conv.takes_images:
                 entry["takesImages"] = True
+            if conv.takes_skip_pictures:
+                entry["takesSkipPictures"] = True
             if missing:
                 reason, hint = DEP_LABELS[missing[0]]
                 unavailable.setdefault(ext, []).append({**entry, "reason": reason, "hint": hint})
@@ -1134,12 +1138,15 @@ def convert(
     model: str | None = Form(None),
     job_id: str | None = Form(None),
     images: list[UploadFile] | None = File(None),
+    skip_pictures: bool = Form(False),
 ):
     conv = BY_TARGET_ID.get(target)
     if conv is None:
         return _error(f"Unknown conversion '{target}'.")
     if images and not conv.takes_images:
         return _error(f"'{conv.label}' does not take images.")
+    if skip_pictures and not conv.takes_skip_pictures:
+        return _error(f"'{conv.label}' cannot skip pictures.")
 
     raw_name = Path(file.filename or "").name  # strips any directory components
     if not raw_name:
@@ -1198,6 +1205,8 @@ def convert(
                     extra = (model,) if conv.takes_model else ()
                     if conv.takes_model or conv.takes_cancel:
                         extra += (cancel_event.is_set,)
+                    if conv.takes_skip_pictures:
+                        extra += (skip_pictures,)
                     result = conv.invoke(job_in, job_out, staged, *extra)
             except Exception as exc:
                 traceback.print_exc()

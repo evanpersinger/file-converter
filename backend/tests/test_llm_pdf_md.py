@@ -109,6 +109,27 @@ def test_local_converts_multi_page_pdf_in_page_order(
     assert len(calls) == 2
 
 
+@pytest.mark.parametrize("skip_pictures", [False, True])
+def test_local_asks_to_skip_pictures_only_when_told_to(
+    work_dirs, ollama_reachable, monkeypatch: pytest.MonkeyPatch, skip_pictures: bool
+) -> None:
+    input_dir, output_dir = work_dirs
+    _make_pdf(input_dir / "doc.pdf")
+    prompts: list[str] = []
+
+    def fake_post(url, json, timeout):
+        prompts.append(json["messages"][0]["content"])
+        return FakeResponse({"message": {"content": "Page content"}})
+
+    monkeypatch.setattr(llm_pdf_md.requests, "post", fake_post)
+
+    llm_pdf_md.convert_pdf_to_markdown_local(
+        "qwen3.5:9b", input_dir, output_dir, skip_pictures=skip_pictures
+    )
+
+    assert (llm_pdf_md._SKIP_PICTURES_PROMPT in prompts[0]) is skip_pictures
+
+
 def test_local_skips_a_page_that_fails_and_keeps_converting_the_rest(
     work_dirs, ollama_reachable, monkeypatch: pytest.MonkeyPatch
 ) -> None:

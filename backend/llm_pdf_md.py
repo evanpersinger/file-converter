@@ -60,6 +60,13 @@ _PAGE_PROMPT = (
     "preamble or commentary."
 )
 
+# Added to _PAGE_PROMPT on the local path when the user asks to leave pictures out
+_SKIP_PICTURES_PROMPT = (
+    "Skip any picture that has no text in it (photos, paintings, drawings and so on): do not "
+    "describe it and do not add an image link or placeholder for it. Still transcribe any text "
+    "that appears inside a picture."
+)
+
 
 # OpenAI (via vision-parse)
 def _build_parser(api_key: str, model: str):
@@ -258,7 +265,10 @@ def _strip_markdown_fence(text: str) -> str:
 
 
 def _convert_pdf_local(
-    pdf_path: Path, model: str, should_cancel: Callable[[], bool] = not_cancelled
+    pdf_path: Path,
+    model: str,
+    should_cancel: Callable[[], bool] = not_cancelled,
+    skip_pictures: bool = False,
 ) -> tuple[str, list[int], int]:
     """Render each page of the PDF to an image and transcribe it with the local Ollama model.
 
@@ -266,9 +276,12 @@ def _convert_pdf_local(
     multi-page document at once. See _convert_each_page for what comes back.
     """
 
+    prompt = f"{_PAGE_PROMPT} {_SKIP_PICTURES_PROMPT}" if skip_pictures else _PAGE_PROMPT
+
     def convert_page(page: fitz.Page) -> str:
         png_bytes = page.get_pixmap(dpi=local_page_dpi(page)).tobytes("png")
-        return _convert_page_ollama(base64.standard_b64encode(png_bytes).decode("ascii"), model)
+        image_b64 = base64.standard_b64encode(png_bytes).decode("ascii")
+        return _convert_page_ollama(image_b64, model, prompt)
 
     return _convert_each_page(pdf_path, convert_page, should_cancel)
 
@@ -497,6 +510,7 @@ def convert_pdf_to_markdown_local(
     input_dir: str | Path = INPUT_DIR,
     output_dir: str | Path = OUTPUT_DIR,
     should_cancel: Callable[[], bool] = not_cancelled,
+    skip_pictures: bool = False,
 ) -> str:
     """Convert all PDF files in the input folder to Markdown using a local Ollama vision model.
 
@@ -508,6 +522,8 @@ def convert_pdf_to_markdown_local(
         input_dir: Folder holding the PDFs.
         output_dir: Folder the Markdown is written to.
         should_cancel: Checked before each page and each file, true stops the conversion.
+        skip_pictures: Ask the model to leave out pictures with no text. It can ignore the
+            request, and an OCR model never sees it.
 
     Returns:
         A summary of what was converted, suitable for showing to a caller.
@@ -520,7 +536,7 @@ def convert_pdf_to_markdown_local(
         return f"Error: Ollama not reachable at {OLLAMA_HOST}. Run `ollama serve` (or open the Ollama app)."
 
     return _convert_all(
-        lambda pdf_path: _convert_pdf_local(pdf_path, model, should_cancel),
+        lambda pdf_path: _convert_pdf_local(pdf_path, model, should_cancel, skip_pictures),
         input_dir, output_dir, should_cancel,
     )
 
