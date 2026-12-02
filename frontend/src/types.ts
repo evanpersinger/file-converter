@@ -13,6 +13,8 @@ export interface Target {
   provider: string | null
   /** True when images (PNG or JPG) added with the file are sent along with it (Markdown links to them). */
   takesImages?: boolean
+  /** True when the user can ask for pictures with no text to be left out. */
+  takesSkipPictures?: boolean
 }
 
 /** A conversion the backend knows about but cannot run, and why. */

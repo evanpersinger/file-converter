@@ -65,6 +65,7 @@ export async function convert(
   model: string | null = null,
   jobId: string | null = null,
   images: File[] = [],
+  skipPictures = false,
 ): Promise<Converted> {
   const body = new FormData()
   body.append('file', file)
@@ -75,6 +76,9 @@ export async function convert(
   }
   if (model) {
     body.append('model', model)
+  }
+  if (skipPictures) {
+    body.append('skip_pictures', 'true')
   }
   // Lets getProgress ask how far along this particular request is.
   if (jobId) {

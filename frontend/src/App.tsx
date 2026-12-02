@@ -158,6 +158,10 @@ const MODEL_LABELS: Record<string, string> = {
   'glm-ocr:q8_0': 'glm-ocr:0.9b',
 }
 
+// OCR_MODEL_PREFIX in llm_pdf_md.py. Those models get a fixed prompt, so a setting that
+// works by changing the prompt does nothing for them.
+const OCR_MODEL_PREFIX = 'glm-ocr'
+
 function cloudGroup(
   provider: string,
   title: string,
@@ -257,6 +261,8 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
   // Markdown format names the script, the model's provider names which of its routes runs.
   const [script, setScript] = useState<string | null>(null)
   const [model, setModel] = useState<PickedModel | null>(null)
+  // Only sent when the picked route and model can act on it.
+  const [skipPictures, setSkipPictures] = useState(false)
   // Set while a conversion is running, so the backend can be asked how far along it is.
   const [jobId, setJobId] = useState<string | null>(null)
   // True once Cancel has been clicked for the current job, so the button can't be
@@ -343,6 +349,7 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
   // The LLM tab's route, once both a Markdown format and a model are picked.
   const llmRoute = llmTargets.find((t) => t.script === script && t.provider === model?.provider) ?? null
   const llmScripts = llmScriptsIn(formats)
+  const canSkipPictures = llmRoute?.takesSkipPictures === true && !model?.name.startsWith(OCR_MODEL_PREFIX)
   // With a file loaded, a group with no route for its type is greyed out, since picking one
   // of its models could never run. A route that is only blocked (no API key, Ollama off)
   // still counts, that group has its own reason to show.
@@ -554,7 +561,9 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
       setJobId(id)
       setCancelling(false)
       try {
-        const { blob, filename, log } = await convert(file, targetId, modelName, id, imagesToSend)
+        const { blob, filename, log } = await convert(
+          file, targetId, modelName, id, imagesToSend, canSkipPictures && skipPictures,
+        )
         const download = { url: URL.createObjectURL(blob), filename, blob }
         runUrls.add(download.url)
         setResult((current) => ({
@@ -740,6 +749,20 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
             )
           })}
         </div>
+
+        {canSkipPictures && (
+          <label className="option">
+            <input
+              type="checkbox"
+              checked={skipPictures}
+              onChange={(e) => setSkipPictures(e.target.checked)}
+            />
+            <span>
+              Skip pictures without text
+              <span className="muted note">The model may not always follow this.</span>
+            </span>
+          </label>
+        )}
       </aside>
 
       <main className={tab === 'convert' ? 'compact' : undefined}>
