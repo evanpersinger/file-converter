@@ -1,0 +1,38 @@
+version: 2
+updates:
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    groups:
+      python:
+        patterns: ["*"]
+    # Versions held back on purpose, see the comments in pyproject.toml. Ignoring by
+    # update-types leaves security fix PRs on, ignoring by version would block them too.
+    ignore:
+      - dependency-name: "ruff"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "av"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "mistune"
+        update-types: ["version-update:semver-major"]
+      # The two opencv packages have to stay on the same version, so bump them by hand.
+      - dependency-name: "opencv-python*"
+        update-types:
+          ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+
+  - package-ecosystem: "npm"
+    directory: "/frontend"
+    schedule:
+      interval: "monthly"
+    groups:
+      frontend:
+        patterns: ["*"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    groups:
+      actions:
+        patterns: ["*"]
