@@ -761,12 +761,7 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
                       checked={canSkipPictures && skipPictures}
                       onChange={(e) => setSkipPictures(e.target.checked)}
                     />
-                    <span>
-                      Skip textless images
-                      {canSkipPictures && (
-                        <span className="muted note">The model may not always follow this.</span>
-                      )}
-                    </span>
+                    <span>Skip textless images</span>
                   </label>
                 )}
               </div>
