@@ -840,6 +840,21 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
           )}
         </div>
 
+        {/* Disabled while converting: the loop keeps working through the files it
+            started with, so clearing them mid-batch wouldn't stop their download
+            links from still showing up once each one finishes. */}
+        <div className="picker-row clear-row">
+          <button
+            type="button"
+            className="clear"
+            onDoubleClick={clearFiles}
+            disabled={files.length === 0 || busy}
+          >
+            Clear
+            <span className="clear-hint">Click twice to clear</span>
+          </button>
+        </div>
+
         {files.length > 0 && (
           <ol className={files.length > 1 ? 'filelist numbered' : 'filelist'}>
             {files.map((f, i) => (
@@ -884,21 +899,6 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
             </ol>
           </>
         )}
-
-        {/* Disabled while converting: the loop keeps working through the files it
-            started with, so clearing them mid-batch wouldn't stop their download
-            links from still showing up once each one finishes. */}
-        <div className="picker-row clear-row">
-          <button
-            type="button"
-            className="clear"
-            onDoubleClick={clearFiles}
-            disabled={files.length === 0 || busy}
-          >
-            Clear
-            <span className="clear-hint">Click twice to clear</span>
-          </button>
-        </div>
 
         {mismatch && (
           <p className="warning">

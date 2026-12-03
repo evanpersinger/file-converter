@@ -365,7 +365,7 @@ h2 {
   opacity: 0.8;
 }
 
-/* The Clear button sits at the end, under the file list and the images. */
+/* The Clear button sits between the file box and the file names. */
 .clear-row {
   margin-top: 0.75rem;
 }
