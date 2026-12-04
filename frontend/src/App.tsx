@@ -246,8 +246,8 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
   const [formats, setFormats] = useState<FormatMap | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [files, setFiles] = useState<File[]>([])
-  // Images for a file that links to them, sent along with it. They belong to the first file,
-  // so they go when it does.
+  // Images for a file that links to them, sent along with it. Removing the file keeps them,
+  // only their own x or Clear takes them away.
   const [images, setImages] = useState<File[]>([])
   const [target, setTarget] = useState<string | null>(null)
   const [status, setStatus] = useState<Status>({ kind: 'idle' })
@@ -483,12 +483,11 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
     }
   }
 
-  // The format picks and the images belong to the first file, so they go when it does. The
-  // model stays, it doesn't depend on the file.
+  // The format picks belong to the first file, so they go when it does. The model stays,
+  // it doesn't depend on the file.
   function clearFormatPicks() {
     setTarget(null)
     setScript(null)
-    setImages([])
   }
 
   // Only PNG and JPG can be drawn into the PDF, so anything else is turned away by name.
@@ -847,8 +846,11 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
           <button
             type="button"
             className="clear"
-            onDoubleClick={clearFiles}
-            disabled={files.length === 0 || busy}
+            onDoubleClick={() => {
+              clearFiles()
+              setImages([])
+            }}
+            disabled={(files.length === 0 && images.length === 0) || busy}
           >
             Clear
             <span className="clear-hint">Click twice to clear</span>
@@ -880,7 +882,9 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
         {images.length > 0 && (
           <>
             <p className="images-label">
-              Images to be added to {files.length === 1 ? files[0].name : 'each file above'}
+              {imageRoute
+                ? `Images to be added to ${files.length === 1 ? files[0].name : 'each file above'}`
+                : 'Images waiting for a Markdown file'}
             </p>
             <ol className="filelist images-list">
               {images.map((f, i) => (
