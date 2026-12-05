@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import JSZip from 'jszip'
 import {
-  cancelConversion, combine, convert, detect, extensionOf, getCloudModels, getFormats, getLocalModels,
-  getSpeechModels, isImage,
+  cancelConversion, combine, convert, detect, estimateCost, extensionOf, getCloudModels, getFormats, getLocalModels,
+  getSpeechModels, isImage, type CostEstimate,
 } from './api'
+import { costRange, pageCount, totalEstimate } from './cost'
 import type {
   CloudProvider, FormatMap, LocalModel, Mismatch, ModelGroupData, PickedModel,
 } from './types'
@@ -370,6 +371,42 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
 
   // The LLM tab's route, once both a Markdown format and a model are picked.
   const llmRoute = llmTargets.find((t) => t.script === script && t.provider === model?.provider) ?? null
+  // A paid route's estimate, kept with the picks it was asked for, so a stale one (the files
+  // or picks changed since) is never shown while the new one loads.
+  const paidRouteId = tab === 'llm' && PAID_PROVIDERS.has(llmRoute?.provider ?? '') ? (llmRoute?.id ?? null) : null
+  const paidModel = paidRouteId ? (model?.name ?? null) : null
+  const [estimateResult, setEstimateResult] = useState<{
+    files: File[]; route: string; model: string; estimate: CostEstimate | null; error: string | null
+  } | null>(null)
+  useEffect(() => {
+    if (!paidRouteId || !paidModel || files.length === 0) return
+    let stale = false
+    const done = (estimate: CostEstimate | null, error: string | null) => {
+      if (!stale) setEstimateResult({ files, route: paidRouteId, model: paidModel, estimate, error })
+    }
+    Promise.all(files.map((f) => estimateCost(f, paidRouteId, paidModel)))
+      .then((all) => done(totalEstimate(all), null))
+      .catch((e: Error) => done(null, e.message))
+    return () => {
+      stale = true
+    }
+  }, [files, paidRouteId, paidModel])
+  const shownEstimate =
+    estimateResult?.files === files && estimateResult.route === paidRouteId && estimateResult.model === paidModel
+      ? estimateResult
+      : null
+
+  // Every paid conversion asks first, whatever it costs.
+  function confirmCost(): boolean {
+    if (!paidRouteId) return true
+    const cost = shownEstimate?.estimate
+    return window.confirm(
+      cost
+        ? `This will cost ${costRange(cost)} on your API key (${pageCount(cost.pages)}). Continue?`
+        : 'The cost could not be estimated. This bills your API key. Continue?',
+    )
+  }
+
   const llmScripts = llmScriptsIn(formats)
   const canSkipPictures = llmRoute?.takesSkipPictures === true && !model?.name.startsWith(OCR_MODEL_PREFIX)
   // With a file loaded, a group with no route for its type is greyed out, since picking one
@@ -747,6 +784,15 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
         </div>
 
         {llmRoute?.note && <p className="muted note">{llmRoute.note}</p>}
+        {paidRouteId && files.length > 0 && (
+          <p className="note" aria-live="polite">
+            {!shownEstimate
+              ? 'Estimating cost...'
+              : shownEstimate.estimate
+                ? `Estimated cost: ${costRange(shownEstimate.estimate)} (${pageCount(shownEstimate.estimate.pages)})`
+                : `Cost estimate unavailable: ${shownEstimate.error}`}
+          </p>
+        )}
       </aside>
 
       <aside className="sidebar script-panel" hidden={tab !== 'llm'}>
@@ -977,7 +1023,7 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
           >
             <button
               className="action"
-              onClick={() => runTarget && convertAll(runTarget)}
+              onClick={() => runTarget && confirmCost() && convertAll(runTarget)}
               disabled={files.length === 0 || mixedExtensions || !runTarget || busy}
             >
               {status.kind === 'converting' ? 'Converting...' : 'Convert Files'}
