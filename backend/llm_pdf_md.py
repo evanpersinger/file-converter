@@ -18,7 +18,7 @@ import fitz  # PyMuPDF
 import requests
 from dotenv import load_dotenv
 
-from batch_convert import INPUT_DIR, OUTPUT_DIR
+from batch_convert import INPUT_DIR, OUTPUT_DIR, summarize
 
 load_dotenv()
 
@@ -371,11 +371,16 @@ def _convert_all(
     input_dir: str | Path,
     output_dir: str | Path,
     should_cancel: Callable[[], bool],
+    extensions: tuple[str, ...] = (".pdf",),
+    kind: str = "PDF",
+    error_tip: str | None = "If this is an image-based PDF, try converting the original JPG/PNG instead",
 ) -> str:
-    """Run convert_one over every PDF in input_dir and write each result to output_dir.
+    """Run convert_one over every file in input_dir ending in one of extensions, and write
+    each result to output_dir. Shared by llm_pdf_md and llm_md.
 
-    convert_one takes a PDF path and returns (markdown, skipped page numbers, total page
-    count), page count is None when the provider doesn't convert page by page. No new file
+    convert_one takes a file path and returns (markdown, skipped page numbers, total page
+    count), page count is None when there's no page-by-page count to report. kind names the
+    files in the "none found" message, error_tip is printed after a file fails. No new file
     is started once should_cancel() is true.
     Returns a summary of what was converted, suitable for showing to a caller.
     """
@@ -383,60 +388,55 @@ def _convert_all(
     output_dir.mkdir(parents=True, exist_ok=True)
 
     entries = list(os.listdir(input_dir)) if input_dir.is_dir() else []
-    pdf_names = [n for n in entries if n.lower().endswith(".pdf")]
+    names = [n for n in entries if n.lower().endswith(extensions)]
 
-    # If there are no PDFs but there are Markdown files, say so and stop
-    if not pdf_names:
+    # If there are no matching files but there are Markdown files, say so and stop
+    if not names:
         if any(n.lower().endswith(".md") for n in entries):
             return "That file is already in md format"
-        return "No PDF files found in input folder"
+        return f"No {kind} files found in input folder"
 
     converted = []
     errors = []
-    needs_rest = sum((input_dir / n).stat().st_size for n in pdf_names) > BATCH_PAUSE_BYTES
+    needs_rest = sum((input_dir / n).stat().st_size for n in names) > BATCH_PAUSE_BYTES
 
-    for i, pdf_name in enumerate(pdf_names):
+    for i, name in enumerate(names):
         if needs_rest and i > 0:
             rest_between_files()
         if should_cancel():
             break
-        pdf_path = input_dir / pdf_name
+        path = input_dir / name
 
         try:
-            print(f"Converting {pdf_name} to md")
-            full_md, skipped, attempted = convert_one(pdf_path)
+            print(f"Converting {name} to md")
+            text, skipped, attempted = convert_one(path)
         except Exception as e:
-            print(f"Error converting {pdf_name}: {e}")
-            print("Tip: If this is an image-based PDF, try converting the original JPG/PNG instead")
-            errors.append(f"{pdf_name}: {e}")
+            print(f"Error converting {name}: {e}")
+            if error_tip:
+                print(f"Tip: {error_tip}")
+            errors.append(f"{name}: {e}")
             continue
 
-        if not full_md or not full_md.strip():
-            print(f"Failed to convert {pdf_name}")
-            errors.append(f"{pdf_name}: conversion returned no content")
+        if not text or not text.strip():
+            print(f"Failed to convert {name}")
+            errors.append(f"{name}: conversion returned no content")
             continue
 
-        out_md = f"{pdf_path.stem}.md"
+        out_md = f"{path.stem}.md"
         existed_before = (output_dir / out_md).exists()
-        (output_dir / out_md).write_text(full_md, encoding="utf-8")
+        (output_dir / out_md).write_text(text, encoding="utf-8")
 
         if attempted is not None:
-            print(f"Converted {pdf_name} to {out_md} ({attempted - len(skipped)}/{attempted} pages succeeded)")
+            print(f"Converted {name} to {out_md} ({attempted - len(skipped)}/{attempted} pages succeeded)")
             if skipped:
                 print(f"Pages that failed to convert: {', '.join(map(str, skipped))}")
         else:
-            print(f"Converted {pdf_name} to {out_md}")
+            print(f"Converted {name} to {out_md}")
         if existed_before:
             print(f"Overwrote existing file: {out_md}")
         converted.append(out_md)
 
-    if not converted:
-        return f"No files converted. {len(errors)} failed: {'; '.join(errors)}"
-
-    summary = f"Converted {len(converted)} file(s) to output/: {', '.join(converted)}"
-    if errors:
-        summary += f". {len(errors)} failed: {'; '.join(errors)}"
-    return summary
+    return summarize(converted, errors)
 
 
 # Public entry points

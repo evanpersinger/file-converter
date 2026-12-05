@@ -14,6 +14,7 @@ import requests
 from PIL import Image
 
 import llm_md
+import llm_pdf_md
 from llm_pdf_md import MAX_LOCAL_PAGE_PIXELS
 
 
@@ -208,9 +209,10 @@ def test_local_rests_between_files_only_when_the_batch_is_over_the_size_limit(
     _make_jpg(input_dir / "a.jpg")
     _make_jpg(input_dir / "b.jpg")
     _fake_ollama(monkeypatch)
-    monkeypatch.setattr(llm_md, "BATCH_PAUSE_BYTES", batch_limit)
+    # The folder loop is shared from llm_pdf_md, so its pause settings are patched there.
+    monkeypatch.setattr(llm_pdf_md, "BATCH_PAUSE_BYTES", batch_limit)
     rested: list[bool] = []
-    monkeypatch.setattr(llm_md, "rest_between_files", lambda: rested.append(True))
+    monkeypatch.setattr(llm_pdf_md, "rest_between_files", lambda: rested.append(True))
 
     llm_md.convert_handwriting_to_markdown_local("gemma4:12b", input_dir, output_dir)
 

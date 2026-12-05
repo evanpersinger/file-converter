@@ -13,6 +13,7 @@ import os
 import re
 import sys
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 import anthropic
@@ -23,16 +24,18 @@ from PIL import Image, ImageDraw, ImageFont
 
 from batch_convert import INPUT_DIR, OUTPUT_DIR
 from llm_pdf_md import (
-    BATCH_PAUSE_BYTES,
     OCR_MODEL_PREFIX,
     OLLAMA_HOST,
+    _convert_all,
     _convert_page_ollama,
     _prompt_for_local_model,
     _prompt_for_provider,
     local_page_dpi,
     not_cancelled,
-    rest_between_files,
 )
+
+# Handwriting comes as JPG photos as well as PDFs.
+_convert_all = partial(_convert_all, extensions=(".jpg", ".jpeg", ".pdf"), kind="JPG or PDF", error_tip=None)
 
 
 _NOTES_MARKER = "---NOTES---"
@@ -205,79 +208,6 @@ def _convert_file(
         return _convert_pdf_pages(path, convert_image, should_cancel)
     image_b64 = base64.standard_b64encode(path.read_bytes()).decode("ascii")
     return _split_notes(convert_image(image_b64, "image/jpeg")), [], None
-
-
-# Shared folder loop
-def _convert_all(
-    convert_one: Callable[[Path], tuple[str, list[int], int | None]],
-    input_dir: str | Path,
-    output_dir: str | Path,
-    should_cancel: Callable[[], bool],
-) -> str:
-    """Run convert_one over every JPG and PDF in input_dir and write each result to output_dir.
-
-    convert_one takes a file path and returns (markdown, skipped page numbers, total page
-    count), page count is None when the file has no pagination to report (a single JPG).
-    No new file is started once should_cancel() is true.
-    Returns a summary of what was converted, suitable for showing to a caller.
-    """
-    input_dir, output_dir = Path(input_dir), Path(output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    entries = list(os.listdir(input_dir)) if input_dir.is_dir() else []
-    names = [n for n in entries if n.lower().endswith((".jpg", ".jpeg", ".pdf"))]
-
-    # If there are no JPGs or PDFs but there are Markdown files, say so and stop
-    if not names:
-        if any(n.lower().endswith(".md") for n in entries):
-            return "That file is already in md format"
-        return "No JPG or PDF files found in input folder"
-
-    converted = []
-    errors = []
-    needs_rest = sum((input_dir / n).stat().st_size for n in names) > BATCH_PAUSE_BYTES
-
-    for i, name in enumerate(names):
-        if needs_rest and i > 0:
-            rest_between_files()
-        if should_cancel():
-            break
-        path = input_dir / name
-
-        try:
-            print(f"Converting {name} to md")
-            text, skipped, attempted = convert_one(path)
-        except Exception as e:
-            print(f"Error converting {name}: {e}")
-            errors.append(f"{name}: {e}")
-            continue
-
-        if not text or not text.strip():
-            print(f"Failed to convert {name}")
-            errors.append(f"{name}: conversion returned no content")
-            continue
-
-        out_md = f"{path.stem}.md"
-        existed_before = (output_dir / out_md).exists()
-        (output_dir / out_md).write_text(text, encoding="utf-8")
-
-        if attempted is not None:
-            print(f"Converted {name} to {out_md} ({attempted - len(skipped)}/{attempted} pages succeeded)")
-            if skipped:
-                print(f"Pages that failed to convert: {', '.join(map(str, skipped))}")
-        else:
-            print(f"Converted {name} to {out_md}")
-        if existed_before:
-            print(f"Overwrote existing file: {out_md}")
-        converted.append(out_md)
-
-    if not converted:
-        return f"No files converted. {len(errors)} failed: {'; '.join(errors)}"
-
-    summary = f"Converted {len(converted)} file(s) to output/: {', '.join(converted)}"
-    if errors:
-        summary += f". {len(errors)} failed: {'; '.join(errors)}"
-    return summary
 
 
 # Public entry points
