@@ -2,11 +2,12 @@
 
 Ollama and the Anthropic SDK are both mocked, no network calls, no real API key, no
 Ollama server needed to run this file. The OpenAI path only wraps the third-party
-vision_parse library, so it isn't covered here, mocking vision_parse's internals would
-just be testing that library, not our code.
+vision_parse library, so only the settings we build it with are covered here, mocking
+vision_parse's internals would just be testing that library, not our code.
 """
 
 import base64
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -623,3 +624,26 @@ def test_ollama_page_error_reason_reaches_the_summary(
     summary = llm_pdf_md.convert_pdf_to_markdown_local("nope", input_dir, output_dir)
 
     assert 'model "nope" not found' in summary
+
+
+# --- OpenAI parser settings ----------------------------------------------------------
+@pytest.mark.parametrize("fails_in_base64", [False, True])
+def test_the_openai_parser_sends_each_page_only_once(
+    monkeypatch: pytest.MonkeyPatch, fails_in_base64: bool
+) -> None:
+    """vision_parse's detailed_extraction sends every page image twice, an analysis call
+    before the Markdown call, and OpenAI bills both. Checked for the URL-mode fallback too."""
+    built: list[dict] = []
+
+    def fake_parser(**settings):
+        built.append(settings)
+        if fails_in_base64 and settings["image_mode"] == "base64":
+            raise RuntimeError("base64 mode unavailable")
+        return settings
+
+    monkeypatch.setitem(sys.modules, "vision_parse", SimpleNamespace(VisionParser=fake_parser))
+
+    llm_pdf_md._build_parser("test-key", "gpt-4o")
+
+    assert built[-1]["detailed_extraction"] is False
+    assert built[-1]["image_mode"] == ("url" if fails_in_base64 else "base64")

@@ -85,7 +85,9 @@ def _build_parser(api_key: str, model: str):
             api_key=api_key,                    # API key from environment
             temperature=0,                      # Deterministic, faithful extraction (no paraphrasing)
             image_mode="base64",                # Process images as base64 (more reliable than URL)
-            detailed_extraction=True,           # Capture tables, equations, and complex layouts
+            # On, it sends each page image twice (an analysis call, then the Markdown call),
+            # billing it twice. _PAGE_PROMPT already asks for tables and LaTeX equations.
+            detailed_extraction=False,
             enable_concurrency=False,           # Disable concurrency to avoid connection issues
             custom_prompt=_PAGE_PROMPT, # vision_parse calls per page, same shape as the local path
         )
@@ -97,7 +99,7 @@ def _build_parser(api_key: str, model: str):
             api_key=api_key,
             temperature=0,
             image_mode="url",
-            detailed_extraction=True,
+            detailed_extraction=False,
             enable_concurrency=False,
             custom_prompt=_PAGE_PROMPT,
         )
