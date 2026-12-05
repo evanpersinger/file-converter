@@ -30,6 +30,7 @@ from typing import AsyncIterator, Callable, Iterator
 from urllib.parse import quote
 from uuid import uuid4
 
+import fitz
 import magic
 import requests
 from dotenv import load_dotenv
@@ -41,6 +42,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 # Converter modules. Imported as plain top-level modules, which works because this
 # file lives alongside them in backend/ and uvicorn is started with --app-dir backend.
 import combine_files
+import cost_estimate
 import csv_json
 import csv_md
 import csv_xlsx
@@ -1129,6 +1131,46 @@ def detect(file: UploadFile = File(...)):
         mismatch = sniff_mismatch(staged)
 
     return {"mismatch": mismatch}
+
+
+@app.post("/api/estimate")
+def estimate(file: UploadFile = File(...), target: str = Form(...), model: str | None = Form(None)):
+    """The low and high cost of a paid (OpenAI or Claude) conversion, asked before it runs.
+
+    Takes no job slot, since it runs no converter. A JPG is one page.
+    """
+    conv = BY_TARGET_ID.get(target)
+    if conv is None or conv.provider not in CLOUD_MODELS:
+        return _error(f"'{target}' is not a conversion that costs money.")
+    if problem := _model_problem(conv, model):
+        return problem
+
+    raw_name = Path(file.filename or "").name  # strips any directory components
+    ext = Path(raw_name).suffix.lower()
+    if ext not in conv.source_exts:
+        return _error(
+            f"'{conv.label}' does not accept {ext or 'files with no extension'}.",
+            f"It accepts: {', '.join(conv.source_exts)}",
+        )
+
+    pages = 1
+    if ext == ".pdf":
+        with job_workspace() as (_job_dir, job_in, _job_out):
+            staged = job_in / "file.pdf"
+            if problem := _upload_size_problem(
+                _stage_upload(file, staged, MAX_CONVERT_BYTES), MAX_CONVERT_BYTES
+            ):
+                return problem
+            try:
+                with fitz.open(staged) as doc:
+                    if doc.is_encrypted and not doc.authenticate(""):
+                        return _error("This PDF is password protected.")
+                    pages = doc.page_count
+            except RuntimeError:  # PyMuPDF's errors for a broken file subclass it
+                return _error("This file could not be read as a PDF.")
+
+    low, high = cost_estimate.estimate(model, pages, handwriting=conv.script == "Handwriting")
+    return {"pages": pages, "low": low, "high": high}
 
 
 @app.post("/api/convert")

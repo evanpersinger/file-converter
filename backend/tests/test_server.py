@@ -1644,3 +1644,79 @@ def test_a_conversion_does_not_touch_the_real_input_folder(
     )
 
     assert names() == before
+
+
+# Cost estimate
+
+
+def _pdf_bytes(pages: int, password: str | None = None) -> bytes:
+    doc = fitz.open()
+    for _ in range(pages):
+        doc.new_page()
+    if password:
+        return doc.tobytes(encryption=fitz.PDF_ENCRYPT_AES_256, owner_pw="o", user_pw=password)
+    return doc.tobytes()
+
+
+def test_the_estimate_counts_the_pages_of_a_pdf(client: TestClient, jobs_root: Path) -> None:
+    response = client.post(
+        "/api/estimate",
+        data={"target": "pdf->md-ai", "model": "gpt-4o"},
+        files={"file": ("report.pdf", _pdf_bytes(3))},
+    )
+
+    assert response.status_code == 200
+    low, high = server.cost_estimate.estimate("gpt-4o", 3)
+    assert response.json() == {"pages": 3, "low": low, "high": high}
+
+
+def test_a_handwriting_photo_is_estimated_as_one_handwritten_page(client: TestClient) -> None:
+    response = client.post(
+        "/api/estimate",
+        data={"target": "handwriting->md-claude", "model": "claude-sonnet-5"},
+        files={"file": ("notes.jpg", b"not read, a JPG is one page")},
+    )
+
+    low, high = server.cost_estimate.estimate("claude-sonnet-5", 1, handwriting=True)
+    assert response.json() == {"pages": 1, "low": low, "high": high}
+
+
+@pytest.mark.parametrize("target", ["pdf->md-local", "pdf->md", "no-such-target"])
+def test_a_conversion_that_costs_nothing_gets_no_estimate(client: TestClient, target: str) -> None:
+    response = client.post(
+        "/api/estimate",
+        data={"target": target, "model": "gpt-4o"},
+        files={"file": ("a.pdf", _pdf_bytes(1))},
+    )
+
+    assert response.status_code == 400
+    assert "costs money" in response.json()["error"]
+
+
+def test_the_estimate_refuses_a_model_the_route_does_not_offer(client: TestClient) -> None:
+    response = client.post(
+        "/api/estimate",
+        data={"target": "pdf->md-claude", "model": "gpt-4o"},
+        files={"file": ("a.pdf", _pdf_bytes(1))},
+    )
+
+    assert response.status_code == 400
+    assert "not a model" in response.json()["error"]
+
+
+@pytest.mark.parametrize(
+    ("upload", "message"),
+    [(_pdf_bytes(1, password="secret"), "password protected"), (b"%PDF-1.4 junk", "could not be read")],
+    ids=["password", "broken"],
+)
+def test_the_estimate_explains_a_pdf_it_cannot_open(
+    client: TestClient, jobs_root: Path, upload: bytes, message: str
+) -> None:
+    response = client.post(
+        "/api/estimate",
+        data={"target": "pdf->md-ai", "model": "gpt-4o"},
+        files={"file": ("a.pdf", upload)},
+    )
+
+    assert response.status_code == 400
+    assert message in response.json()["error"]
