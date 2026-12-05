@@ -149,6 +149,44 @@ def convert_simple(image_path):
 
 
 # Structured mode (tables / structured content)
+def _looks_like_borderless_table(regions, width):
+    """True when the (x, y, w, h) text regions line up as a grid: 2+ rows with a similar
+    column count, most of them starting their columns where the first row does."""
+    if len(regions) < 4:
+        return False
+
+    # A region joins the current row when its top is near the top of the row's first region
+    avg_height = sum(h for _, _, _, h in regions) / len(regions)
+    row_tolerance = max(avg_height * 0.6, 20)
+    rows = []
+    for region in sorted(regions, key=lambda r: r[1]):
+        if rows and abs(region[1] - rows[-1][0][1]) <= row_tolerance:
+            rows[-1].append(region)
+        else:
+            rows.append([region])
+    if len(rows) < 2:
+        return False
+
+    cols_per_row = [len(row) for row in rows]
+    avg_cols = sum(cols_per_row) / len(rows)
+    if sum(1 for c in cols_per_row if abs(c - avg_cols) <= 1) < len(rows) * 0.7:
+        return False
+
+    num_cols = int(round(avg_cols))
+    rows = [sorted(row, key=lambda r: r[0]) for row in rows]
+    if num_cols < 2 or len(rows[0]) < num_cols:
+        return False
+
+    first_row_x = [r[0] for r in rows[0]]
+    x_tolerance = width * 0.15
+    aligned_rows = 1 + sum(
+        1 for row in rows[1:]
+        if len(row) >= num_cols
+        and all(abs(r[0] - x) <= x_tolerance for r, x in zip(row, first_row_x))
+    )
+    return aligned_rows >= len(rows) * 0.6
+
+
 def detect_table_structure(image):
     """Detect table structure and extract cell regions.
 
@@ -214,51 +252,8 @@ def detect_table_structure(image):
                     area > 50 and area < width * height * 0.1):
                 text_regions.append((x, y, w, h))
 
-        # Validate that the regions actually form a table
-        if len(text_regions) >= 4:
-            sorted_regions = sorted(text_regions, key=lambda r: r[1])
-            avg_height = sum(h for _, _, _, h in text_regions) / len(text_regions)
-            row_tolerance = max(avg_height * 0.6, 20)
-
-            rows = []
-            current_row = []
-            last_y = sorted_regions[0][1]
-            for region in sorted_regions:
-                _, y, _, _ = region
-                if abs(y - last_y) <= row_tolerance:
-                    current_row.append(region)
-                else:
-                    if current_row:
-                        rows.append(current_row)
-                    current_row = [region]
-                    last_y = y
-            if current_row:
-                rows.append(current_row)
-
-            if len(rows) >= 2:
-                cols_per_row = [len(row) for row in rows]
-                avg_cols = sum(cols_per_row) / len(cols_per_row)
-                similar_cols = sum(1 for c in cols_per_row if abs(c - avg_cols) <= 1)
-                if similar_cols >= len(rows) * 0.7:
-                    for row in rows:
-                        row.sort(key=lambda r: r[0])
-                    num_cols = int(round(avg_cols))
-                    if num_cols >= 2:
-                        first_row_x = [r[0] for r in rows[0]] if len(rows[0]) >= num_cols else []
-                        if first_row_x:
-                            aligned_rows = 1
-                            x_tolerance = width * 0.15
-                            for row in rows[1:]:
-                                if len(row) >= num_cols:
-                                    row_aligned = True
-                                    for i in range(min(len(row), len(first_row_x))):
-                                        if abs(row[i][0] - first_row_x[i]) > x_tolerance:
-                                            row_aligned = False
-                                            break
-                                    if row_aligned:
-                                        aligned_rows += 1
-                            if aligned_rows >= len(rows) * 0.6:
-                                table_cells = text_regions
+        if _looks_like_borderless_table(text_regions, width):
+            table_cells = text_regions
 
     # Enhance the image for OCR: denoise -> CLAHE contrast -> sharpen
     denoised = cv2.fastNlMeansDenoising(gray, None, 10, 7, 21)
