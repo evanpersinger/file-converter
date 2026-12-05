@@ -918,6 +918,13 @@ def test_a_backslash_in_a_caption_is_escaped_once() -> None:
     assert "\\textbf{a\\textbackslash{}b}" in result
 
 
+def test_an_empty_narrow_header_row_is_dropped_without_a_caption() -> None:
+    """It would still break the table parser, and there is no text to caption."""
+    result = normalize_tables("| |\n| a | b | c | d |\n|---|---|---|---|")
+
+    assert result == BEFORE_TABLE + "| a | b | c | d |\n| --- | --- | --- | --- |"
+
+
 def test_a_row_only_one_cell_shorter_is_not_a_caption() -> None:
     """The next row has to be at least two cells wider, or it is just a ragged table."""
     result = normalize_tables("| a |\n| b | c |\n|---|---|")
