@@ -12,6 +12,7 @@ import FileViewer from './FileViewer'
 import { combineLimitMessage, convertLimitMessage, imageLimitMessage, overDetectLimit } from './limits'
 import ModelGroup from './ModelGroup'
 import ProgressBar from './ProgressBar'
+import { clearSaved, loadSaved, removeSaved, saveResult } from './savedResults'
 import { useProgress } from './useProgress'
 import './App.css'
 
@@ -29,6 +30,8 @@ interface Download {
   // Set on a combine result: the picked file names, in order. Combining the same files
   // again replaces this download, a different set of files never does.
   combinedFrom?: string
+  // A paid API result kept in localStorage, so removing it here forgets it there too.
+  saved?: boolean
 }
 
 interface Result {
@@ -73,6 +76,18 @@ const ZIP_NAME = 'converted.zip'
 
 // How long the zip stays in memory after its download starts, so the browser can read it.
 const ZIP_URL_LIFETIME_MS = 60_000
+
+// The providers that bill per conversion. Their results are saved so a reload doesn't lose them.
+const PAID_PROVIDERS = new Set(['openai', 'anthropic'])
+
+// The saved API results as downloads, oldest first like the rest of the list.
+function restoreSaved(): Result | null {
+  const downloads = loadSaved().reverse().map(({ filename, markdown }) => {
+    const blob = new Blob([markdown], { type: 'text/markdown' })
+    return { url: URL.createObjectURL(blob), filename, blob, saved: true }
+  })
+  return downloads.length > 0 ? { downloads } : null
+}
 
 function saveFile(url: string, filename: string) {
   const link = document.createElement('a')
@@ -251,7 +266,7 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
   const [images, setImages] = useState<File[]>([])
   const [target, setTarget] = useState<string | null>(null)
   const [status, setStatus] = useState<Status>({ kind: 'idle' })
-  const [result, setResult] = useState<Result | null>(null)
+  const [result, setResult] = useState<Result | null>(() => (tab === 'llm' ? restoreSaved() : null))
   const [dragging, setDragging] = useState(false)
   const [draggingImages, setDraggingImages] = useState(false)
   const [mismatch, setMismatch] = useState<Mismatch | null>(null)
@@ -426,11 +441,17 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
     latestPick.current = null
   }
 
-  function removeDownload(url: string) {
+  function removeDownload(download: Download) {
+    if (download.saved) removeSaved(download.filename)
     setResult((current) => {
-      const downloads = current?.downloads.filter((d) => d.url !== url) ?? []
+      const downloads = current?.downloads.filter((d) => d.url !== download.url) ?? []
       return downloads.length > 0 ? { downloads } : null
     })
+  }
+
+  function clearResults() {
+    if (tab === 'llm') clearSaved()
+    setResult(null)
   }
 
   function downloadAll() {
@@ -570,7 +591,12 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
         const { blob, filename, log } = await convert(
           file, targetId, modelName, id, imagesToSend, canSkipPictures && skipPictures,
         )
-        const download = { url: URL.createObjectURL(blob), filename, blob }
+        const paid = PAID_PROVIDERS.has(llmRoute?.provider ?? '')
+        const download = { url: URL.createObjectURL(blob), filename, blob, saved: paid }
+        if (paid) {
+          // Saving is a bonus: if the text can't be read, the result is still listed as usual.
+          blob.text().then((markdown) => saveResult({ filename, markdown, savedAt: Date.now() })).catch(() => {})
+        }
         runUrls.add(download.url)
         setResult((current) => ({
           downloads: mergeDownloads(current?.downloads ?? [], [download], runUrls),
@@ -984,7 +1010,7 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
           <span className="tip">
             <button
               type="button"
-              onDoubleClick={() => setResult(null)}
+              onDoubleClick={clearResults}
               disabled={!result}
             >
               Clear
@@ -1048,7 +1074,7 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
             <button
               type="button"
               className="remove"
-              onClick={() => removeDownload(d.url)}
+              onClick={() => removeDownload(d)}
               aria-label={`Remove ${d.filename}`}
             >
               &times;
