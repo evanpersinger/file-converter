@@ -359,6 +359,47 @@ def _latex_escape(text):
     return text.translate(_LATEX_SPECIALS)
 
 
+def _is_table_row(stripped):
+    return stripped.startswith("|") and "|" in stripped[1:]
+
+
+def _normalize_cell(part):
+    r"""One table cell's text, made safe for LaTeX: \$ unescaped, \(...\) turned into $...$,
+    math joined by an operator merged into one span, negative numbers kept whole."""
+    cell = _convert_paren_math_to_dollars(part.strip().replace("\\$", "$"))
+    # e.g. "$d_i$ = $y_i$ - $x_i$" -> "$d_i = y_i - x_i$"
+    while True:
+        combined = re.sub(
+            r"\$([^\$]+?)\$\s*([=+\-×÷≤≥≠≈±])\s*\$([^\$]+?)\$",
+            r"$\1 \2 \3$",
+            cell,
+        )
+        if combined == cell:
+            break
+        cell = combined
+    # A line break between the minus and the digits would read as a different number
+    return "".join(
+        p if p.startswith("$") and p.endswith("$") else re.sub(r"(-\d+)", r"\\mbox{\1}", p)
+        for p in re.split(r"(\$[^\$]+\$)", cell)
+    )
+
+
+def _spanning_header_caption(cells, next_line):
+    """For a header row narrower than the table under it, which breaks the table parser:
+    the lines to write instead, a centered caption or nothing if the row is empty.
+    None when the row is an ordinary table row."""
+    next_stripped = next_line.strip()
+    if len(cells) > 3 or not _is_table_row(next_stripped):
+        return None
+    if len(_table_cells(next_stripped)) <= len(cells) + 1:
+        return None
+    header_parts = [c for c in cells if c.strip()]
+    if not header_parts:
+        return []
+    escaped_header = _latex_escape(" ".join(header_parts))
+    return [f"\\begin{{center}}\\textbf{{{escaped_header}}}\\end{{center}}", ""]
+
+
 def normalize_tables(md):
     """Normalize pipe-table spacing and guard tables against LaTeX breakage.
 
@@ -377,104 +418,42 @@ def normalize_tables(md):
     for i, line in enumerate(lines):
         stripped = line.strip()
 
-        # Code fences: content inside ``` must pass through untouched
+        # Code fences and $$ blocks pass through untouched, their fence lines included
         if stripped.startswith("```"):
             in_code_block = not in_code_block
-            cleaned_lines.append(line)
-            prev_line_was_table = False
-            continue
-        if in_code_block:
-            cleaned_lines.append(line)
-            prev_line_was_table = False
-            continue
-
-        # Math blocks: a lone $$ toggles state; skip table processing inside
-        if stripped == "$$":
+        elif in_code_block:
+            pass
+        elif stripped == "$$":
             in_math_block = not in_math_block
-            cleaned_lines.append(line)
-            prev_line_was_table = False
-            continue
-        if in_math_block:
-            cleaned_lines.append(line)
-            prev_line_was_table = False
-            continue
-
-        # Is this a table row?
-        if stripped.startswith("|") and "|" in stripped[1:]:
+        elif in_math_block:
+            pass
+        elif _is_table_row(stripped):
             # Start of a new table: add page-break protection before it
             if not in_table and not prev_line_was_table:
-                cleaned_lines.append("")
-                cleaned_lines.append("\\nopagebreak[4]")
-                cleaned_lines.append("")
+                cleaned_lines += ["", "\\nopagebreak[4]", ""]
                 in_table = True
 
-            is_separator = bool(re.match(r"^\|\s*[-:]+\s*(\|\s*[-:]+\s*)*\|?\s*$", stripped))
-
-            if is_separator:
-                # Normalize separator row spacing
-                cells = []
-                for part in _table_cells(stripped):
-                    sep_content = re.sub(r"[^\-\:]", "", part)  # keep only - and :
-                    if not sep_content:
-                        sep_content = "---"
-                    cells.append(sep_content)
-                cleaned_lines.append("| " + " | ".join(cells) + " |")
-                prev_line_was_table = True
+            if re.match(r"^\|\s*[-:]+\s*(\|\s*[-:]+\s*)*\|?\s*$", stripped):
+                cells = [re.sub(r"[^\-\:]", "", part) for part in _table_cells(stripped)]
             else:
-                # Regular table row: normalize spacing, preserve cell content
-                cells = []
-                for part in _table_cells(stripped):
-                    cell_content = part.strip()
-                    # Unescape dollar signs and convert \(...\) to $...$
-                    cell_content = cell_content.replace("\\$", "$")
-                    cell_content = _convert_paren_math_to_dollars(cell_content)
-                    # Combine adjacent $...$ separated by a math operator into one block
-                    # e.g. "$d_i$ = $y_i$ - $x_i$" -> "$d_i = y_i - x_i$"
-                    while True:
-                        combined = re.sub(
-                            r"\$([^\$]+?)\$\s*([=+\-×÷≤≥≠≈±])\s*\$([^\$]+?)\$",
-                            r"$\1 \2 \3$",
-                            cell_content,
-                        )
-                        if combined == cell_content:
-                            break
-                        cell_content = combined
-                    # Protect negative numbers from line breaks (outside math only)
-                    parts_list = re.split(r"(\$[^\$]+\$)", cell_content)
-                    protected_parts = []
-                    for p in parts_list:
-                        if p.startswith("$") and p.endswith("$"):
-                            protected_parts.append(p)  # math, keep as-is
-                        else:
-                            protected_parts.append(re.sub(r"(-\d+)", r"\\mbox{\1}", p))
-                    cell_content = "".join(protected_parts)
-                    cells.append(cell_content)
+                cells = [_normalize_cell(part) for part in _table_cells(stripped)]
+                next_line = lines[i + 1] if i + 1 < len(lines) else ""
+                caption = _spanning_header_caption(cells, next_line)
+                if caption is not None:
+                    cleaned_lines += caption
+                    prev_line_was_table = False
+                    continue
 
-                # Spanning header rows (fewer cells than the real table) break the
-                # parser, so convert them to a centered caption above the table.
-                if len(cells) <= 3 and i + 1 < len(lines):
-                    next_stripped = lines[i + 1].strip()
-                    if next_stripped.startswith("|") and "|" in next_stripped[1:]:
-                        next_cells = [p.strip() for p in _table_cells(next_stripped)]
-                        if len(next_cells) > len(cells) + 1:
-                            header_parts = [c for c in cells if c.strip()]
-                            if header_parts:
-                                escaped_header = _latex_escape(" ".join(header_parts))
-                                cleaned_lines.append(f"\\begin{{center}}\\textbf{{{escaped_header}}}\\end{{center}}")
-                                cleaned_lines.append("")
-                            prev_line_was_table = False
-                            continue
-
-                cleaned_lines.append("| " + " | ".join(cells) + " |")
-                prev_line_was_table = True
-        else:
+            cleaned_lines.append("| " + " | ".join(cells) + " |")
+            prev_line_was_table = True
+            continue
+        elif in_table and not stripped.startswith("|"):
             # Left a table: close the page-break protection
-            if in_table and not stripped.startswith("|"):
-                cleaned_lines.append("\\nopagebreak[4]")
-                cleaned_lines.append("")
-                in_table = False
-            cleaned_lines.append(line)
-            prev_line_was_table = False
+            cleaned_lines += ["\\nopagebreak[4]", ""]
+            in_table = False
+
+        cleaned_lines.append(line)
+        prev_line_was_table = False
 
     return "\n".join(cleaned_lines)
 
