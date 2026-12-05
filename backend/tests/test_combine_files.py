@@ -237,6 +237,26 @@ def test_an_unreadable_text_file_fails_the_combine(work_dirs: WorkDirs) -> None:
     assert combine(work_dirs, ["a.txt", "b.txt"]) is False
 
 
+def test_a_utf16_text_file_fails_the_combine_instead_of_writing_junk(
+    work_dirs: WorkDirs, capsys: pytest.CaptureFixture[str]
+) -> None:
+    input_dir, _ = work_dirs
+    (input_dir / "a.txt").write_text("one", encoding="utf-8")
+    (input_dir / "b.txt").write_text("two", encoding="utf-16")
+
+    assert combine(work_dirs, ["a.txt", "b.txt"]) is False
+    assert "UTF-16 is not supported" in capsys.readouterr().out
+
+
+def test_windows_line_endings_are_turned_into_plain_newlines(work_dirs: WorkDirs) -> None:
+    input_dir, output_dir = work_dirs
+    (input_dir / "a.txt").write_bytes(b"one\r\ntwo\r\n")
+    (input_dir / "b.txt").write_bytes(b"three\r\n")
+
+    assert combine(work_dirs, ["a.txt", "b.txt"]) is True
+    assert b"\r" not in (output_dir / "a_combined.txt").read_bytes()
+
+
 def test_a_16_bit_png_keeps_its_brightness(work_dirs: WorkDirs) -> None:
     """Pillow clips 16-bit values to 255 when converting, so this used to come out white."""
     input_dir, output_dir = work_dirs

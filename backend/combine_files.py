@@ -11,7 +11,7 @@ from pathlib import Path
 from PIL import Image
 from pypdf import PdfReader, PdfWriter
 
-from batch_convert import INPUT_DIR, OUTPUT_DIR
+from batch_convert import INPUT_DIR, OUTPUT_DIR, read_text
 from image_convert import eight_bit, upright
 
 
@@ -41,15 +41,6 @@ def get_file_type(file_path: Path) -> str:
         return 'pdf'
     else:
         return 'text'
-
-
-def _read_text(path: Path) -> str:
-    """Read a text file as UTF-8 (BOM allowed), falling back to Windows-1252 for the
-    older files that are not valid UTF-8."""
-    try:
-        return path.read_text(encoding='utf-8-sig')
-    except UnicodeDecodeError:
-        return path.read_text(encoding='cp1252', errors='replace')
 
 
 def _resolve_inputs(file_paths: list[str], input_dir: Path) -> list[Path]:
@@ -106,9 +97,9 @@ def _join_text(paths: list[Path], output_path: Path) -> None:
                 outfile.write("\n" + "=" * 80 + "\n")
                 outfile.write(f"File: {input_path.name}\n")
                 outfile.write("=" * 80 + "\n\n")
-            # A file that cannot be read raises out to combine_files, so it is reported
-            # as a failure instead of being left out of a "successful" result.
-            content = _read_text(input_path)
+            # A file that cannot be read (UTF-16 included) raises out to combine_files, so it
+            # is reported as a failure instead of being left out of a "successful" result.
+            content = read_text(input_path, translate_newlines=True)
             outfile.write(content)
             if content and not content.endswith('\n'):
                 outfile.write('\n')
