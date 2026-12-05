@@ -910,6 +910,14 @@ def test_a_caption_has_its_latex_characters_escaped() -> None:
     assert "\\textbf{A\\_1 \\& 50\\%}" in result
 
 
+def test_a_backslash_in_a_caption_is_escaped_once() -> None:
+    """Escaping braces after the backslash turned \\textbackslash{} into \\textbackslash\\{\\},
+    which printed as a backslash followed by {}."""
+    result = normalize_tables("| a\\b |\n| a | b | c | d |\n|---|---|---|---|")
+
+    assert "\\textbf{a\\textbackslash{}b}" in result
+
+
 def test_a_row_only_one_cell_shorter_is_not_a_caption() -> None:
     """The next row has to be at least two cells wider, or it is just a ragged table."""
     result = normalize_tables("| a |\n| b | c |\n|---|---|")

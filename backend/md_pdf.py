@@ -347,6 +347,18 @@ def _table_cells(row):
     return parts
 
 
+# One pass, so the braces a replacement adds (\textbackslash{}) are not escaped again
+_LATEX_SPECIALS = str.maketrans({
+    "\\": "\\textbackslash{}", "{": "\\{", "}": "\\}", "&": "\\&", "%": "\\%",
+    "$": "\\$", "#": "\\#", "^": "\\textasciicircum{}", "_": "\\_", "~": "\\textasciitilde{}",
+})
+
+
+def _latex_escape(text):
+    """Escape the characters LaTeX treats as commands, so text prints as written."""
+    return text.translate(_LATEX_SPECIALS)
+
+
 def normalize_tables(md):
     """Normalize pipe-table spacing and guard tables against LaTeX breakage.
 
@@ -447,13 +459,7 @@ def normalize_tables(md):
                         if len(next_cells) > len(cells) + 1:
                             header_parts = [c for c in cells if c.strip()]
                             if header_parts:
-                                header_text = " ".join(header_parts)
-                                escaped_header = header_text.replace("\\", "\\textbackslash{}")
-                                escaped_header = escaped_header.replace("{", "\\{").replace("}", "\\}")
-                                escaped_header = escaped_header.replace("&", "\\&").replace("%", "\\%")
-                                escaped_header = escaped_header.replace("$", "\\$").replace("#", "\\#")
-                                escaped_header = escaped_header.replace("^", "\\textasciicircum{}")
-                                escaped_header = escaped_header.replace("_", "\\_").replace("~", "\\textasciitilde{}")
+                                escaped_header = _latex_escape(" ".join(header_parts))
                                 cleaned_lines.append(f"\\begin{{center}}\\textbf{{{escaped_header}}}\\end{{center}}")
                                 cleaned_lines.append("")
                             prev_line_was_table = False
