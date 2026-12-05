@@ -14,8 +14,6 @@ from pypdf import PdfReader, PdfWriter
 from batch_convert import INPUT_DIR, OUTPUT_DIR
 from image_convert import eight_bit, upright
 
-        
-
 
 def natural_sort_key(path):
     """Extract numbers from filename for natural sorting (Q1, Q2, Q10 instead of Q1, Q10, Q2)"""
@@ -54,6 +52,68 @@ def _read_text(path: Path) -> str:
         return path.read_text(encoding='cp1252', errors='replace')
 
 
+def _resolve_inputs(file_paths: list[str], input_dir: Path) -> list[Path]:
+    """Full paths for the files that exist. A relative name is looked up in input_dir,
+    with an 'input/' prefix dropped if the caller included it."""
+    found = []
+    for file_path in map(str, file_paths):
+        if os.path.isabs(file_path):
+            full_path = Path(file_path)
+        else:
+            full_path = input_dir / re.sub(r'^input[/\\]', '', file_path)
+        if not full_path.exists():
+            print(f"Warning: File '{full_path}' not found in input folder, skipping")
+            continue
+        found.append(full_path)
+    return found
+
+
+def _stack_images(paths: list[Path], output_path: Path) -> None:
+    """Stack the images top to bottom, each centred, transparent areas left white."""
+    # Open each image only long enough to read it: a loaded copy (EXIF
+    # orientation applied, alpha kept as a mask) is kept, the file is closed.
+    images = []
+    for img_path in paths:
+        with Image.open(img_path) as opened:
+            img = eight_bit(upright(opened))
+            img = img.convert('RGBA') if 'A' in img.getbands() or 'transparency' in img.info else img.convert('RGB')
+        images.append(img)
+    max_width = max(img.width for img in images)
+    combined = Image.new('RGB', (max_width, sum(img.height for img in images)), color='white')
+
+    y_offset = 0
+    for img in images:
+        mask = img.getchannel('A') if img.mode == 'RGBA' else None
+        combined.paste(img.convert('RGB'), ((max_width - img.width) // 2, y_offset), mask)
+        y_offset += img.height
+    combined.save(output_path)
+
+
+def _merge_pdfs(paths: list[Path], output_path: Path) -> None:
+    writer = PdfWriter()
+    for pdf_path in paths:
+        for page in PdfReader(pdf_path).pages:
+            writer.add_page(page)
+    with open(output_path, 'wb') as outfile:
+        writer.write(outfile)
+
+
+def _join_text(paths: list[Path], output_path: Path) -> None:
+    """Write the files one after another, a header with the file name between each."""
+    with open(output_path, 'w', encoding='utf-8') as outfile:
+        for i, input_path in enumerate(paths):
+            if i > 0:
+                outfile.write("\n" + "=" * 80 + "\n")
+                outfile.write(f"File: {input_path.name}\n")
+                outfile.write("=" * 80 + "\n\n")
+            # A file that cannot be read raises out to combine_files, so it is reported
+            # as a failure instead of being left out of a "successful" result.
+            content = _read_text(input_path)
+            outfile.write(content)
+            if content and not content.endswith('\n'):
+                outfile.write('\n')
+
+
 def combine_files(
     file_paths: list[str],
     output_path: str | None = None,
@@ -62,162 +122,61 @@ def combine_files(
 ) -> bool:
     input_dir, output_dir = Path(input_dir), Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
-    
+
     if not file_paths:
         print("Error: No files specified to combine")
         return False
-    
-    # Build full input paths - always look in input folder unless absolute path is provided
-    full_input_paths = []
-    for file_path in file_paths:
-        # If absolute path, use as-is; otherwise look in input folder
-        if os.path.isabs(str(file_path)):
-            full_path = Path(file_path)
-        else:
-            # Remove 'input/' or 'input\' prefix if user included it
-            file_path_str = str(file_path)
-            if file_path_str.startswith('input/'):
-                file_path_clean = file_path_str[6:]  # Remove 'input/'
-            elif file_path_str.startswith('input\\'):
-                file_path_clean = file_path_str[6:]  # Remove 'input\\'
-            else:
-                file_path_clean = file_path_str
-            full_path = input_dir / file_path_clean
-        
-        if not full_path.exists():
-            print(f"Warning: File '{full_path}' not found in input folder, skipping")
-            continue
-        full_input_paths.append(full_path)
-    
-    if not full_input_paths:
+
+    input_paths = _resolve_inputs(file_paths, input_dir)
+    if not input_paths:
         print("Error: No valid files found to combine")
         return False
-    
+
     # Mixing formats used to write junk and report success: a .pdf among .txt files
     # landed in the text branch and its raw bytes went straight into the output. The
     # order of the list is left alone, files combine in the order they were passed.
-    extensions = sorted({canonical_suffix(path) for path in full_input_paths})
+    extensions = sorted({canonical_suffix(path) for path in input_paths})
     if len(extensions) > 1:
         print("Error: All files must have the same extension, got: "
               f"{', '.join(extensions)}")
         return False
 
-    # Detect file types and group by type
-    file_types = {}
-    for file_path in full_input_paths:
-        file_type = get_file_type(file_path)
-        if file_type not in file_types:
-            file_types[file_type] = []
-        file_types[file_type].append(file_path)
-    
-    # Determine output format and name
+    # Every input shares one extension, so the first file's type is all of theirs.
+    first_file = input_paths[0]
+    input_type = get_file_type(first_file)
     if output_path is None:
-        # Auto-detect output format from input files. The name comes from the first file
-        # (report.pdf -> report_combined.pdf), so combining a second set of files doesn't
-        # produce the same name and replace the first result in the UI's download list.
-        first_file = full_input_paths[0]
-        if 'image' in file_types and len(file_types) == 1:
-            # All images - use same format as first input file
-            first_file = file_types['image'][0]
-            output_type = 'image'
-        elif 'pdf' in file_types and len(file_types) == 1:
-            # All PDFs - use same format as first input file
-            first_file = file_types['pdf'][0]
-            output_type = 'pdf'
-        else:
-            # Mixed or text files - use same format as first input file
-            output_type = 'text'
-        first_file_ext = first_file.suffix.lower() or '.txt'
-        output_name = f"{first_file.stem}_combined{first_file_ext}"
+        # The name comes from the first file (report.pdf -> report_combined.pdf), so
+        # combining a second set of files doesn't produce the same name and replace the
+        # first result in the UI's download list.
+        output_name = f"{first_file.stem}_combined{first_file.suffix.lower() or '.txt'}"
+        output_type = input_type
     else:
-        # User specified output - determine type from extension
         output_name = Path(output_path).name
         output_type = get_file_type(Path(output_name))
-    
+
+    if output_type == 'image' and input_type != 'image':
+        print("Error: Cannot create image output from non-image files")
+        return False
+    if output_type == 'pdf' and input_type != 'pdf':
+        print("Error: Cannot create PDF output from non-PDF files")
+        return False
+
     full_output_path = output_dir / output_name
     existed_before = full_output_path.exists()
-
-    # Combine files based on detected type
+    write = {'image': _stack_images, 'pdf': _merge_pdfs}.get(output_type, _join_text)
     try:
-        if output_type == 'image':
-            # Combine images (vertically stacked)
-            if 'image' not in file_types:
-                print("Error: Cannot create image output from non-image files")
-                return False
-            
-            
-            # Open each image only long enough to read it: a loaded copy (EXIF
-            # orientation applied, alpha kept as a mask) is kept, the file is closed.
-            images = []
-            for img_path in file_types['image']:
-                with Image.open(img_path) as opened:
-                    img = eight_bit(upright(opened))
-                    img = img.convert('RGBA') if 'A' in img.getbands() or 'transparency' in img.info else img.convert('RGB')
-                images.append(img)
-            max_width = max(img.width for img in images)
-            total_height = sum(img.height for img in images)
-
-            # Create new image with combined dimensions
-            combined = Image.new('RGB', (max_width, total_height), color='white')
-
-            # Paste images vertically; transparent areas stay white instead of black
-            y_offset = 0
-            for img in images:
-                # Center image if narrower than max width
-                x_offset = (max_width - img.width) // 2
-                mask = img.getchannel('A') if img.mode == 'RGBA' else None
-                combined.paste(img.convert('RGB'), (x_offset, y_offset), mask)
-                y_offset += img.height
-
-            # Save combined image
-            combined.save(full_output_path)
-            
-        elif output_type == 'pdf':
-            # Combine PDFs
-            if 'pdf' not in file_types:
-                print("Error: Cannot create PDF output from non-PDF files")
-                return False
-            
-            
-            writer = PdfWriter()
-            for pdf_path in file_types['pdf']:
-                reader = PdfReader(pdf_path)
-                for page in reader.pages:
-                    writer.add_page(page)
-            with open(full_output_path, 'wb') as outfile:
-                writer.write(outfile)
-        
-        else:
-            # Combine text files
-            with open(full_output_path, 'w', encoding='utf-8') as outfile:
-                for i, input_path in enumerate(full_input_paths):
-                    # Add separator between files (except before first file)
-                    if i > 0:
-                        outfile.write("\n" + "=" * 80 + "\n")
-                        outfile.write(f"File: {input_path.name}\n")
-                        outfile.write("=" * 80 + "\n\n")
-                    
-                    # Read and write file content. A file that cannot be read raises
-                    # out to the handler below, so it is reported as a failure instead
-                    # of being left out of a "successful" result.
-                    content = _read_text(input_path)
-                    outfile.write(content)
-                    # Add newline at end if file doesn't end with one
-                    if content and not content.endswith('\n'):
-                        outfile.write('\n')
-        
-        if full_output_path.exists():
-            print(f"Successfully combined {len(full_input_paths)} file(s) into '{full_output_path}'")
-            if existed_before:
-                print(f"Overwrote existing file: {full_output_path.name}")
-            return True
-        else:
-            print("Error: Output file was not created")
-            return False
-            
+        write(input_paths, full_output_path)
     except Exception as e:
         print(f"Error combining files: {e}")
         return False
+
+    if not full_output_path.exists():
+        print("Error: Output file was not created")
+        return False
+    print(f"Successfully combined {len(input_paths)} file(s) into '{full_output_path}'")
+    if existed_before:
+        print(f"Overwrote existing file: {full_output_path.name}")
+    return True
 
 
 def main():
