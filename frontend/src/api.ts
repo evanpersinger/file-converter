@@ -52,6 +52,27 @@ export async function detect(file: File): Promise<Detection> {
   return response.json()
 }
 
+/** A paid conversion's page count, and its low and high cost in USD. */
+export interface CostEstimate {
+  pages: number
+  low: number
+  high: number
+}
+
+/** Ask the backend what converting the file with a paid (OpenAI or Claude) route will cost. */
+export async function estimateCost(file: File, targetId: string, model: string): Promise<CostEstimate> {
+  const body = new FormData()
+  body.append('file', file)
+  body.append('target', targetId)
+  body.append('model', model)
+
+  const response = await fetch('/api/estimate', { method: 'POST', body })
+  if (!response.ok) {
+    throw new Error(await errorMessage(response, 'Could not estimate the cost'))
+  }
+  return response.json()
+}
+
 export interface Converted {
   blob: Blob
   filename: string
