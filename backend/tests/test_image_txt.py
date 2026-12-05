@@ -20,6 +20,7 @@ from image_txt import (
     clean_text,
     convert_simple,
     convert_structured,
+    detect_table_structure,
     fix_common_ocr_errors,
     find_images,
     join_continuation_lines,
@@ -212,3 +213,38 @@ def test_a_sideways_phone_photo_of_text_is_read_the_right_way_up(
     page.rotate(90, expand=True).save(image_path, "JPEG", exif=exif)
 
     assert "quarterly revenue report" in convert(str(image_path)).lower()
+
+
+# Spotting a table without borders
+
+
+def _blocks(row_cols: list[int], x_shift_per_row: int = 0) -> Image.Image:
+    """Black blocks standing in for words, row_cols[i] of them in row i."""
+    page = Image.new("RGB", (600, 400), "white")
+    draw = ImageDraw.Draw(page)
+    for row, cols in enumerate(row_cols):
+        for col in range(cols):
+            x = 60 + col * 180 + row * x_shift_per_row
+            draw.rectangle([x, 60 + row * 80, x + 60, 75 + row * 80], fill="black")
+    return page
+
+
+def test_blocks_in_a_grid_are_found_as_one_cell_each() -> None:
+    _, cells = detect_table_structure(_blocks([3, 3, 3, 3]))
+
+    assert len(cells) == 12
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        _blocks([3]),  # one row is a line of text, not a table
+        _blocks([1, 3, 1, 3]),  # column counts too uneven
+        _blocks([3, 3, 3, 3], x_shift_per_row=60),  # columns drift instead of lining up
+    ],
+    ids=["one-row", "uneven-columns", "drifting-columns"],
+)
+def test_blocks_that_do_not_line_up_as_a_grid_are_not_a_table(page: Image.Image) -> None:
+    _, cells = detect_table_structure(page)
+
+    assert cells == []
