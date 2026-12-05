@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import fitz  # PyMuPDF
 
-from batch_convert import INPUT_DIR, OUTPUT_DIR
+from batch_convert import INPUT_DIR, OUTPUT_DIR, summarize
 from find_files import find_files
 
 # Rendering resolution. PDF pages are vector, so this is a choice rather than a
@@ -93,13 +93,7 @@ def render_pdf_pages(
             print(f"Error converting {pdf_file}: {str(e)}")
             errors.append(f"{os.path.basename(pdf_file)}: {e}")
 
-    if not converted:
-        return f"No files converted. {len(errors)} failed: {'; '.join(errors)}"
-
-    summary = f"Converted {len(converted)} file(s) to output/: {', '.join(converted)}"
-    if errors:
-        summary += f". {len(errors)} failed: {'; '.join(errors)}"
-    return summary
+    return summarize(converted, errors)
 
 
 def convert_pdf_to_png(

@@ -18,7 +18,7 @@ from urllib.parse import quote
 
 import fitz  # PyMuPDF
 
-from batch_convert import INPUT_DIR, OUTPUT_DIR
+from batch_convert import INPUT_DIR, OUTPUT_DIR, summarize
 from external_tool import run_tool
 from find_files import find_files
 from platform_tools import find_chrome, install_hint
@@ -166,13 +166,7 @@ def convert_html_to_svg(
             print(f"Error converting {html_file}: {str(e)}")
             errors.append(f"{os.path.basename(html_file)}: {e}")
 
-    if not converted:
-        return f"No files converted. {len(errors)} failed: {'; '.join(errors)}"
-
-    summary = f"Converted {len(converted)} file(s) to output/: {', '.join(converted)}"
-    if errors:
-        summary += f". {len(errors)} failed: {'; '.join(errors)}"
-    return summary
+    return summarize(converted, errors)
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ import os
 import re
 from pathlib import Path
 
-from batch_convert import INPUT_DIR, OUTPUT_DIR
+from batch_convert import INPUT_DIR, OUTPUT_DIR, summarize
 from find_files import find_files
 
 
@@ -99,13 +99,7 @@ def convert_xlsx_to_csv(
             print(f"Error converting {filename}: {e}")
             errors.append(f"{filename}: {e}")
 
-    if not converted:
-        return f"No files converted. {len(errors)} failed: {'; '.join(errors)}"
-
-    summary = f"Converted {len(converted)} file(s) to output/: {', '.join(converted)}"
-    if errors:
-        summary += f". {len(errors)} failed: {'; '.join(errors)}"
-    return summary
+    return summarize(converted, errors)
 
 
 if __name__ == "__main__":

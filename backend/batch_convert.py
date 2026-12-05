@@ -101,6 +101,11 @@ def convert_files(
             print(f"Error converting {source_file}: {str(e)}")
             errors.append(f"{source_name}: {e}")
 
+    return summarize(converted, errors)
+
+
+def summarize(converted: list[str], errors: list[str]) -> str:
+    """The summary every converter returns: the files written, then any that failed."""
     if not converted:
         return f"No files converted. {len(errors)} failed: {'; '.join(errors)}"
 
