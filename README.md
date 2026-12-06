@@ -31,7 +31,8 @@ Markdown with an LLM: local Ollama (free, pull the model first with `ollama pull
 OpenAI, or Anthropic (the last two cost money and need `OPENAI_API_KEY` or
 `ANTHROPIC_API_KEY` in a `.env` file at the repo root, copy `.env.example` to start).
 Before an OpenAI or Anthropic conversion runs, it shows a rough cost range and asks you to
-confirm. Their results are saved in the browser, so they come back after a reload or a closed tab.
+confirm. Their results are saved in the browser for 24 hours, so they come back after a reload or
+a closed tab, then get deleted.
 For a typed PDF on a local model (not `glm-ocr`), **Skip textless images** asks the model
 to leave out photos and drawings that have no writing. It may not always do it.
 
