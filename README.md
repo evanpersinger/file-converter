@@ -30,6 +30,8 @@ after converting. The **Convert Files (LLM)** tab turns PDFs and handwriting pho
 Markdown with an LLM: local Ollama (free, pull the model first with `ollama pull <model>`),
 OpenAI, or Anthropic (the last two cost money and need `OPENAI_API_KEY` or
 `ANTHROPIC_API_KEY` in a `.env` file at the repo root, copy `.env.example` to start).
+Before an OpenAI or Anthropic conversion runs, it shows a rough cost range and asks you to
+confirm. Their results are saved in the browser, so they come back after a reload or a closed tab.
 For a typed PDF on a local model (not `glm-ocr`), **Skip textless images** asks the model
 to leave out photos and drawings that have no writing. It may not always do it.
 
@@ -81,7 +83,7 @@ The same checks CI runs:
 ```bash
 uv run ruff check backend
 uv run pytest
-cd frontend && pnpm lint && pnpm build
+cd frontend && pnpm lint && pnpm test && pnpm build
 ```
 
 Tests that need a missing tool are skipped, not failed. CI installs `libmagic`, `tesseract`,
