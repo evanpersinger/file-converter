@@ -40,7 +40,9 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const result = (filename: string, markdown = `# ${filename}`, savedAt = 1): SavedResult => ({
+const DAY_MS = 24 * 60 * 60 * 1000
+
+const result = (filename: string, markdown = `# ${filename}`, savedAt = Date.now()): SavedResult => ({
   filename,
   markdown,
   savedAt,
@@ -83,11 +85,19 @@ describe('loadSaved', () => {
 
     expect(loadSaved()).toEqual([])
   })
+
+  it('deletes results older than 24 hours from storage', () => {
+    const fresh = result('fresh.md', 'x', Date.now() - DAY_MS + 60_000)
+    storage.items.set(STORAGE_KEY, JSON.stringify([fresh, result('stale.md', 'x', Date.now() - DAY_MS - 1)]))
+
+    expect(loadSaved()).toEqual([fresh])
+    expect(JSON.parse(storage.items.get(STORAGE_KEY) ?? '[]')).toEqual([fresh])
+  })
 })
 
 describe('saveResult', () => {
   it('keeps the name, Markdown and time of a saved result', () => {
-    const saved = result('notes.md', '# Notes\n\nSome text', 1_700_000_000_000)
+    const saved = result('notes.md', '# Notes\n\nSome text', Date.now() - 1_000)
 
     saveResult(saved)
 

@@ -1,5 +1,5 @@
-// Paid API results from the LLM tab, kept in localStorage so they survive a reload or a
-// closed tab. Only Markdown is saved, which is small enough for localStorage's ~5 MB.
+// Paid API results from the LLM tab, kept in localStorage for 24 hours so they survive a
+// reload or a closed tab. Only Markdown is saved, which is small enough for localStorage's ~5 MB.
 
 export interface SavedResult {
   filename: string
@@ -12,6 +12,9 @@ const STORAGE_KEY = 'savedApiResults'
 // How many results are kept, newest first.
 const MAX_SAVED = 20
 
+// Results older than this are deleted, so nothing stays in the browser for good.
+const MAX_AGE_MS = 24 * 60 * 60 * 1000
+
 function isSavedResult(value: unknown): value is SavedResult {
   if (typeof value !== 'object' || value === null) return false
   const entry = value as Record<string, unknown>
@@ -20,11 +23,18 @@ function isSavedResult(value: unknown): value is SavedResult {
     && typeof entry.savedAt === 'number'
 }
 
-/** The saved results, newest first. [] when there are none or storage can't be read. */
+/**
+ * The saved results from the last 24 hours, newest first. Older ones are deleted from
+ * storage. [] when there are none or storage can't be read.
+ */
 export function loadSaved(): SavedResult[] {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]')
-    return Array.isArray(parsed) ? parsed.filter(isSavedResult) : []
+    const valid = Array.isArray(parsed) ? parsed.filter(isSavedResult) : []
+    const cutoff = Date.now() - MAX_AGE_MS
+    const fresh = valid.filter((r) => r.savedAt > cutoff)
+    if (fresh.length < valid.length) localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh))
+    return fresh
   } catch {
     return []
   }
