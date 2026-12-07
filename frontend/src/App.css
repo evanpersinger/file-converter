@@ -446,13 +446,13 @@ h2 {
 }
 
 /* One box per output format, two to a row, tiled like a table. Extension names are three
-   or four characters, so a full-width button was mostly empty space. The negative right
-   margin evens out the sidebar's wider right padding, so the grid sits 1rem from both
-   lines, and the negative top margin pulls it up under the title. */
+   or four characters, so a full-width button was mostly empty space. The grid hangs off
+   the column's lines: the top margin cancels the title's and tucks the top border under
+   its line, and the side margins reach the page edge and the divider. */
 .formats {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  margin: -0.75rem -0.5rem 0 0;
+  margin: calc(-1.5rem - var(--line-mid)) -1.5rem 0 calc(-1 * var(--page-edge));
 }
 
 /* Each box reaches one line-width into its neighbours, so two borders overlap into one
@@ -1255,8 +1255,10 @@ button:disabled {
     padding-inline: 2rem;
   }
 
+  /* Stacked, the grid runs page edge to page edge and down onto the row's bottom line. */
   .layout[data-tab='convert'] .formats {
     grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+    margin: calc(-1.5rem - var(--line-mid)) -2rem -2.5rem;
   }
 
   /* Full-width model and script buttons would stretch across the whole page. */
