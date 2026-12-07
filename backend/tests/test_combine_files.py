@@ -7,11 +7,13 @@ the frontend keeps a hand-maintained copy of.
 """
 
 import csv
+import json
 import re
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+import toon_format
 from PIL import Image
 
 import combine_files
@@ -82,6 +84,8 @@ def test_files_sort_numerically_not_lexically() -> None:
         ("a.md", "text"),
         ("a.csv", "csv"),
         ("a.CSV", "csv"),
+        ("a.json", "json"),
+        ("a.toon", "toon"),
     ],
 )
 def test_file_type_is_detected_from_the_extension(filename: str, expected: str) -> None:
@@ -89,7 +93,7 @@ def test_file_type_is_detected_from_the_extension(filename: str, expected: str) 
 
 
 @pytest.mark.parametrize(
-    "filename", ["logo.svg", "notes.docx", "data.json", "nb.ipynb", "README"]
+    "filename", ["logo.svg", "notes.docx", "nb.ipynb", "README"]
 )
 def test_formats_that_would_come_out_broken_are_unsupported(filename: str) -> None:
     """Joined as text these are binary junk or invalid csv/json/xml, so they are
@@ -139,14 +143,49 @@ def test_mixed_extensions_are_rejected(work_dirs: WorkDirs) -> None:
 def test_an_unsupported_format_is_rejected_by_name(
     work_dirs: WorkDirs, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Two JSON files joined as text are not valid JSON, which used to be written and
+    """Two notebooks joined as text are not valid JSON, which used to be written and
     reported as a success."""
     input_dir, output_dir = work_dirs
-    (input_dir / "a.json").write_text('{"x": 1}\n')
-    (input_dir / "b.json").write_text('{"x": 2}\n')
+    (input_dir / "a.ipynb").write_text('{"cells": []}\n')
+    (input_dir / "b.ipynb").write_text('{"cells": []}\n')
+
+    assert combine(work_dirs, ["a.ipynb", "b.ipynb"]) is False
+    assert "Can't combine .ipynb files yet" in capsys.readouterr().out
+    assert list(output_dir.iterdir()) == []
+
+
+def test_json_files_are_each_wrapped_as_one_entry(work_dirs: WorkDirs) -> None:
+    """Two record lists stay two lists, not one flat list."""
+    input_dir, output_dir = work_dirs
+    (input_dir / "a.json").write_text('[{"name": "Ann"}, {"name": "Bo"}]')
+    (input_dir / "b.json").write_text('{"name": "Cy"}')
+
+    assert combine(work_dirs, ["a.json", "b.json"]) is True
+    assert json.loads((output_dir / "a_combined.json").read_text(encoding="utf-8")) == [
+        [{"name": "Ann"}, {"name": "Bo"}],
+        {"name": "Cy"},
+    ]
+
+
+def test_toon_files_are_each_wrapped_as_one_entry(work_dirs: WorkDirs) -> None:
+    input_dir, output_dir = work_dirs
+    (input_dir / "a.toon").write_text(toon_format.dumps({"name": "Ann"}))
+    (input_dir / "b.toon").write_text(toon_format.dumps([1, 2]))
+
+    assert combine(work_dirs, ["a.toon", "b.toon"]) is True
+    combined = (output_dir / "a_combined.toon").read_text(encoding="utf-8")
+    assert toon_format.loads(combined) == [{"name": "Ann"}, [1, 2]]
+
+
+def test_an_invalid_json_file_is_named_in_the_error(
+    work_dirs: WorkDirs, capsys: pytest.CaptureFixture[str]
+) -> None:
+    input_dir, output_dir = work_dirs
+    (input_dir / "a.json").write_text('{"x": 1}')
+    (input_dir / "b.json").write_text('{"x": ')
 
     assert combine(work_dirs, ["a.json", "b.json"]) is False
-    assert "Can't combine .json files yet" in capsys.readouterr().out
+    assert "b.json is not valid JSON" in capsys.readouterr().out
     assert list(output_dir.iterdir()) == []
 
 

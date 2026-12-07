@@ -5,12 +5,14 @@ Images and PDFs merge into a single PDF, text files are concatenated. Natural so
 
 import csv
 import io
+import json
 import os
 import sys
 import re
 from pathlib import Path
 
 import pillow_heif
+import toon_format
 from PIL import Image
 from pypdf import PdfReader, PdfWriter
 
@@ -22,8 +24,8 @@ pillow_heif.register_heif_opener()
 # Every extension Pillow can open, read once the HEIC opener is registered so .heic counts.
 IMAGE_EXTS = {ext for ext, fmt in Image.registered_extensions().items() if fmt in Image.OPEN}
 
-# Formats that stay valid when joined as text. json, toon and ipynb would come out
-# broken (two JSON documents in one), so they are refused. csv has its own join.
+# Formats that stay valid when joined as text. ipynb would come out broken (two JSON
+# documents in one), so it is refused. csv, json and toon have their own joins.
 TEXT_EXTS = {'.txt', '.md', '.sql', '.r', '.rmd', '.html', '.htm'}
 
 # A combined HEIC is written as JPG, which every viewer opens.
@@ -56,8 +58,8 @@ def get_file_type(file_path: Path) -> str:
         return 'image'
     if ext in TEXT_EXTS:
         return 'text'
-    if ext == '.csv':
-        return 'csv'
+    if ext in ('.csv', '.json', '.toon'):
+        return ext[1:]
     return 'unsupported'
 
 
@@ -144,6 +146,26 @@ def _join_csv(paths: list[Path], output_path: Path) -> None:
         writer.writerows(rows)
 
 
+def _join_documents(paths: list[Path], output_path: Path, loads, dumps, label: str) -> None:
+    """Each file's contents become one entry of an outer list, in order."""
+    documents = []
+    for path in paths:
+        try:
+            documents.append(loads(read_text(path)))
+        except ValueError as e:
+            raise ValueError(f"{path.name} is not valid {label}: {e}") from None
+    output_path.write_text(dumps(documents) + '\n', encoding='utf-8')
+
+
+def _join_json(paths: list[Path], output_path: Path) -> None:
+    _join_documents(paths, output_path, json.loads,
+                    lambda data: json.dumps(data, indent=2, ensure_ascii=False), 'JSON')
+
+
+def _join_toon(paths: list[Path], output_path: Path) -> None:
+    _join_documents(paths, output_path, toon_format.loads, toon_format.dumps, 'TOON')
+
+
 def combine_files(
     file_paths: list[str],
     output_path: str | None = None,
@@ -200,7 +222,8 @@ def combine_files(
 
     full_output_path = output_dir / output_name
     existed_before = full_output_path.exists()
-    writers = {'image': _stack_images, 'pdf': _merge_pdfs, 'csv': _join_csv}
+    writers = {'image': _stack_images, 'pdf': _merge_pdfs, 'csv': _join_csv,
+               'json': _join_json, 'toon': _join_toon}
     write = writers.get(output_type, _join_text)
     try:
         write(input_paths, full_output_path)
