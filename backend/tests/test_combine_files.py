@@ -85,10 +85,13 @@ def test_file_type_is_detected_from_the_extension(filename: str, expected: str) 
     assert get_file_type(Path(filename)) == expected
 
 
-def test_an_svg_is_treated_as_text() -> None:
-    """SVG is a picture but it is also XML, and it is not in the image list, so it
-    falls to the text branch and gets concatenated rather than stacked."""
-    assert get_file_type(Path("logo.svg")) == "text"
+@pytest.mark.parametrize(
+    "filename", ["logo.svg", "notes.docx", "data.csv", "data.json", "nb.ipynb", "README"]
+)
+def test_formats_that_would_come_out_broken_are_unsupported(filename: str) -> None:
+    """Joined as text these are binary junk or invalid csv/json/xml, so they are
+    refused instead of written."""
+    assert get_file_type(Path(filename)) == "unsupported"
 
 
 # The alias table the frontend duplicates
@@ -127,6 +130,20 @@ def test_mixed_extensions_are_rejected(work_dirs: WorkDirs) -> None:
     (input_dir / "b.md").write_text("beta\n")
 
     assert combine(work_dirs, ["a.txt", "b.md"]) is False
+    assert list(output_dir.iterdir()) == []
+
+
+def test_an_unsupported_format_is_rejected_by_name(
+    work_dirs: WorkDirs, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Two csv files joined as text get separator rows and a second header mid-file,
+    which used to be written and reported as a success."""
+    input_dir, output_dir = work_dirs
+    (input_dir / "a.csv").write_text("x,y\n1,2\n")
+    (input_dir / "b.csv").write_text("x,y\n3,4\n")
+
+    assert combine(work_dirs, ["a.csv", "b.csv"]) is False
+    assert "Can't combine .csv files yet" in capsys.readouterr().out
     assert list(output_dir.iterdir()) == []
 
 

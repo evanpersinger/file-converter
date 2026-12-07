@@ -20,6 +20,10 @@ pillow_heif.register_heif_opener()
 # Every extension Pillow can open, read once the HEIC opener is registered so .heic counts.
 IMAGE_EXTS = {ext for ext, fmt in Image.registered_extensions().items() if fmt in Image.OPEN}
 
+# Formats that stay valid when joined as text. csv, json, toon and ipynb would come out
+# broken (a second header mid-file, two JSON documents in one), so they are refused.
+TEXT_EXTS = {'.txt', '.md', '.sql', '.r', '.rmd', '.html', '.htm'}
+
 # A combined HEIC is written as JPG, which every viewer opens.
 COMBINED_SUFFIX = {'.heic': '.jpg', '.heif': '.jpg'}
 
@@ -48,7 +52,9 @@ def get_file_type(file_path: Path) -> str:
         return 'pdf'
     if ext in IMAGE_EXTS:
         return 'image'
-    return 'text'
+    if ext in TEXT_EXTS:
+        return 'text'
+    return 'unsupported'
 
 
 def _resolve_inputs(file_paths: list[str], input_dir: Path) -> list[Path]:
@@ -143,17 +149,23 @@ def combine_files(
     # Every input shares one extension, so the first file's type is all of theirs.
     first_file = input_paths[0]
     input_type = get_file_type(first_file)
+    if input_type == 'unsupported':
+        print(f"Error: Can't combine {first_file.suffix.lower() or 'extensionless'} files yet")
+        return False
     if output_path is None:
         # The name comes from the first file (report.pdf -> report_combined.pdf), so
         # combining a second set of files doesn't produce the same name and replace the
         # first result in the UI's download list.
-        suffix = first_file.suffix.lower() or '.txt'
+        suffix = first_file.suffix.lower()
         output_name = f"{first_file.stem}_combined{COMBINED_SUFFIX.get(suffix, suffix)}"
         output_type = input_type
     else:
         output_name = Path(output_path).name
         output_type = get_file_type(Path(output_name))
 
+    if output_type == 'unsupported':
+        print(f"Error: Can't write a combined {Path(output_name).suffix.lower()} file")
+        return False
     if output_type == 'image' and input_type != 'image':
         print("Error: Cannot create image output from non-image files")
         return False
