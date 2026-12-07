@@ -9,14 +9,18 @@ the frontend keeps a hand-maintained copy of.
 import csv
 import json
 import re
+import shutil
 from collections.abc import Callable
 from pathlib import Path
 
+import fitz
 import pytest
 import toon_format
+from docx import Document
 from PIL import Image
 
 import combine_files
+import pptx_pdf
 from combine_files import (
     SUFFIX_ALIASES,
     canonical_suffix,
@@ -87,6 +91,10 @@ def test_files_sort_numerically_not_lexically() -> None:
         ("a.json", "json"),
         ("a.toon", "toon"),
         ("a.ipynb", "ipynb"),
+        ("a.docx", "office"),
+        ("a.xlsx", "office"),
+        ("a.pptx", "office"),
+        ("a.ppt", "office"),
     ],
 )
 def test_file_type_is_detected_from_the_extension(filename: str, expected: str) -> None:
@@ -94,7 +102,7 @@ def test_file_type_is_detected_from_the_extension(filename: str, expected: str) 
 
 
 @pytest.mark.parametrize(
-    "filename", ["logo.svg", "notes.docx", "README"]
+    "filename", ["logo.svg", "clip.mp4", "README"]
 )
 def test_formats_that_would_come_out_broken_are_unsupported(filename: str) -> None:
     """Joined as text these are binary junk or invalid csv/json/xml, so they are
@@ -144,15 +152,44 @@ def test_mixed_extensions_are_rejected(work_dirs: WorkDirs) -> None:
 def test_an_unsupported_format_is_rejected_by_name(
     work_dirs: WorkDirs, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Word files are zips, which once went to the text branch and failed with a
-    misleading UTF-16 error."""
+    """Binary files once went to the text branch and failed with a misleading UTF-16
+    error."""
     input_dir, output_dir = work_dirs
-    (input_dir / "a.docx").write_bytes(b"PK\x03\x04\x00\x00")
-    (input_dir / "b.docx").write_bytes(b"PK\x03\x04\x00\x00")
+    (input_dir / "a.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42")
+    (input_dir / "b.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42")
+
+    assert combine(work_dirs, ["a.mp4", "b.mp4"]) is False
+    assert "Can't combine .mp4 files yet" in capsys.readouterr().out
+    assert list(output_dir.iterdir()) == []
+
+
+def test_office_files_without_libreoffice_fail_with_the_install_hint(
+    work_dirs: WorkDirs, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    input_dir, output_dir = work_dirs
+    Document().save(input_dir / "a.docx")
+    Document().save(input_dir / "b.docx")
+    monkeypatch.setattr(pptx_pdf, "_find_libreoffice", lambda: None)
 
     assert combine(work_dirs, ["a.docx", "b.docx"]) is False
-    assert "Can't combine .docx files yet" in capsys.readouterr().out
+    assert "LibreOffice not found" in capsys.readouterr().out
     assert list(output_dir.iterdir()) == []
+
+
+@pytest.mark.skipif(
+    not any(shutil.which(name) for name in ("libreoffice", "soffice")),
+    reason="LibreOffice is not on PATH",
+)
+def test_word_files_are_rendered_and_merged_into_one_pdf(work_dirs: WorkDirs) -> None:
+    input_dir, output_dir = work_dirs
+    for name, text in (("b.docx", "second"), ("a.docx", "first")):
+        doc = Document()
+        doc.add_paragraph(text)
+        doc.save(input_dir / name)
+
+    assert combine(work_dirs, ["a.docx", "b.docx"]) is True
+    with fitz.open(output_dir / "a_combined.pdf") as pdf:
+        assert [page.get_text().strip() for page in pdf] == ["first", "second"]
 
 
 def notebook(*sources: str, cell_id: str | None = None) -> str:

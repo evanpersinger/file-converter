@@ -9,6 +9,8 @@ import json
 import os
 import sys
 import re
+import shutil
+import tempfile
 import uuid
 from pathlib import Path
 
@@ -18,7 +20,10 @@ from PIL import Image
 from pypdf import PdfReader, PdfWriter
 
 from batch_convert import INPUT_DIR, OUTPUT_DIR, read_text
+from docx_pdf import convert_docx_to_pdf
 from image_convert import eight_bit, upright
+from pptx_pdf import convert_pptx_to_pdf
+from xlsx_pdf import convert_xlsx_to_pdf
 
 pillow_heif.register_heif_opener()
 
@@ -29,8 +34,16 @@ IMAGE_EXTS = {ext for ext, fmt in Image.registered_extensions().items() if fmt i
 # broken that way, so they have their own joins.
 TEXT_EXTS = {'.txt', '.md', '.sql', '.r', '.rmd', '.html', '.htm'}
 
-# A combined HEIC is written as JPG, which every viewer opens.
-COMBINED_SUFFIX = {'.heic': '.jpg', '.heif': '.jpg'}
+# Office files have no simple merge, so each is rendered to PDF and the PDFs are merged.
+OFFICE_TO_PDF = {
+    '.docx': convert_docx_to_pdf,
+    '.xlsx': convert_xlsx_to_pdf,
+    '.pptx': convert_pptx_to_pdf,
+    '.ppt': convert_pptx_to_pdf,
+}
+
+# A combined HEIC is written as JPG, which every viewer opens. Office files come out as PDF.
+COMBINED_SUFFIX = {'.heic': '.jpg', '.heif': '.jpg', **dict.fromkeys(OFFICE_TO_PDF, '.pdf')}
 
 
 def natural_sort_key(path):
@@ -61,6 +74,8 @@ def get_file_type(file_path: Path) -> str:
         return 'text'
     if ext in ('.csv', '.json', '.toon', '.ipynb'):
         return ext[1:]
+    if ext in OFFICE_TO_PDF:
+        return 'office'
     return 'unsupported'
 
 
@@ -124,6 +139,22 @@ def _join_text(paths: list[Path], output_path: Path) -> None:
             outfile.write(content)
             if content and not content.endswith('\n'):
                 outfile.write('\n')
+
+
+def _merge_office(paths: list[Path], output_path: Path) -> None:
+    """Render each office file to PDF with LibreOffice, then merge the PDFs in order."""
+    convert = OFFICE_TO_PDF[paths[0].suffix.lower()]
+    with tempfile.TemporaryDirectory() as tmp:
+        # Only the chosen files are copied in, since the converter takes a whole folder
+        render_in, render_out = Path(tmp) / 'in', Path(tmp) / 'out'
+        render_in.mkdir()
+        for path in paths:
+            shutil.copy(path, render_in / path.name)
+        summary = convert(render_in, render_out)
+        pdfs = [render_out / f"{path.stem}.pdf" for path in paths]
+        if not all(pdf.exists() for pdf in pdfs):
+            raise ValueError(summary)
+        _merge_pdfs(pdfs, output_path)
 
 
 def _join_csv(paths: list[Path], output_path: Path) -> None:
@@ -250,7 +281,8 @@ def combine_files(
     full_output_path = output_dir / output_name
     existed_before = full_output_path.exists()
     writers = {'image': _stack_images, 'pdf': _merge_pdfs, 'csv': _join_csv,
-               'json': _join_json, 'toon': _join_toon, 'ipynb': _join_notebooks}
+               'json': _join_json, 'toon': _join_toon, 'ipynb': _join_notebooks,
+               'office': _merge_office}
     write = writers.get(output_type, _join_text)
     try:
         write(input_paths, full_output_path)
