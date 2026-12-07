@@ -445,12 +445,29 @@ h2 {
   margin-top: 0.15rem;
 }
 
-/* One button per output format, two to a row. Extension names are three or four
-   characters, so a full-width button was mostly empty space. */
+/* One box per output format, two to a row, tiled like a table. Extension names are three
+   or four characters, so a full-width button was mostly empty space. The negative right
+   margin evens out the sidebar's wider right padding, so the grid sits 1rem from both
+   lines, and the negative top margin pulls it up under the title. */
 .formats {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0.4rem;
+  margin: -0.75rem -0.5rem 0 0;
+}
+
+/* Each box reaches one line-width into its neighbours, so two borders overlap into one
+   shared line instead of sitting side by side. */
+.formats > .tip {
+  margin: 0 calc(-1 * var(--line-mid)) calc(-1 * var(--line-mid)) 0;
+}
+
+/* A hovered box lifts over its neighbours instead of under the ones after it. */
+.formats > .tip:hover {
+  z-index: 1;
+}
+
+.formats .format {
+  border-radius: 0;
 }
 
 .format {
