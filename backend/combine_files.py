@@ -8,11 +8,20 @@ import sys
 import re
 from pathlib import Path
 
+import pillow_heif
 from PIL import Image
 from pypdf import PdfReader, PdfWriter
 
 from batch_convert import INPUT_DIR, OUTPUT_DIR, read_text
 from image_convert import eight_bit, upright
+
+pillow_heif.register_heif_opener()
+
+# Every extension Pillow can open, read once the HEIC opener is registered so .heic counts.
+IMAGE_EXTS = {ext for ext, fmt in Image.registered_extensions().items() if fmt in Image.OPEN}
+
+# A combined HEIC is written as JPG, which every viewer opens.
+COMBINED_SUFFIX = {'.heic': '.jpg', '.heif': '.jpg'}
 
 
 def natural_sort_key(path):
@@ -35,12 +44,11 @@ def canonical_suffix(path: Path) -> str:
 def get_file_type(file_path: Path) -> str:
     """Detect file type from extension."""
     ext = file_path.suffix.lower()
-    if ext in ['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.tiff', '.webp']:
-        return 'image'
-    elif ext == '.pdf':
+    if ext == '.pdf':
         return 'pdf'
-    else:
-        return 'text'
+    if ext in IMAGE_EXTS:
+        return 'image'
+    return 'text'
 
 
 def _resolve_inputs(file_paths: list[str], input_dir: Path) -> list[Path]:
@@ -139,7 +147,8 @@ def combine_files(
         # The name comes from the first file (report.pdf -> report_combined.pdf), so
         # combining a second set of files doesn't produce the same name and replace the
         # first result in the UI's download list.
-        output_name = f"{first_file.stem}_combined{first_file.suffix.lower() or '.txt'}"
+        suffix = first_file.suffix.lower() or '.txt'
+        output_name = f"{first_file.stem}_combined{COMBINED_SUFFIX.get(suffix, suffix)}"
         output_type = input_type
     else:
         output_name = Path(output_path).name

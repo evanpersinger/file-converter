@@ -7,6 +7,7 @@ the frontend keeps a hand-maintained copy of.
 """
 
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -72,6 +73,8 @@ def test_files_sort_numerically_not_lexically() -> None:
         ("a.bmp", "image"),
         ("a.tiff", "image"),
         ("a.webp", "image"),
+        ("a.heic", "image"),
+        ("a.HEIC", "image"),
         ("a.pdf", "pdf"),
         ("a.PDF", "pdf"),
         ("a.txt", "text"),
@@ -147,6 +150,21 @@ def test_images_are_stacked_vertically(work_dirs: WorkDirs) -> None:
 
     assert combine(work_dirs, ["one.png", "two.png"]) is True
     with Image.open(output_dir / "one_combined.png") as img:
+        assert img.size == (8, 16)
+
+
+def test_heic_photos_are_stacked_into_a_jpg(
+    work_dirs: WorkDirs, write_image: Callable[..., Path]
+) -> None:
+    """iPhone photos are HEIC. They once fell to the text branch and failed with a
+    UTF-16 error."""
+    input_dir, output_dir = work_dirs
+    write_image(input_dir / "one.heic", "HEIF")
+    write_image(input_dir / "two.heic", "HEIF", "blue")
+
+    assert combine(work_dirs, ["one.heic", "two.heic"]) is True
+    with Image.open(output_dir / "one_combined.jpg") as img:
+        assert img.format == "JPEG"
         assert img.size == (8, 16)
 
 
