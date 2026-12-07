@@ -9,6 +9,7 @@ import json
 import os
 import sys
 import re
+import uuid
 from pathlib import Path
 
 import pillow_heif
@@ -24,8 +25,8 @@ pillow_heif.register_heif_opener()
 # Every extension Pillow can open, read once the HEIC opener is registered so .heic counts.
 IMAGE_EXTS = {ext for ext, fmt in Image.registered_extensions().items() if fmt in Image.OPEN}
 
-# Formats that stay valid when joined as text. ipynb would come out broken (two JSON
-# documents in one), so it is refused. csv, json and toon have their own joins.
+# Formats that stay valid when joined as text. csv, json, toon and ipynb would come out
+# broken that way, so they have their own joins.
 TEXT_EXTS = {'.txt', '.md', '.sql', '.r', '.rmd', '.html', '.htm'}
 
 # A combined HEIC is written as JPG, which every viewer opens.
@@ -58,7 +59,7 @@ def get_file_type(file_path: Path) -> str:
         return 'image'
     if ext in TEXT_EXTS:
         return 'text'
-    if ext in ('.csv', '.json', '.toon'):
+    if ext in ('.csv', '.json', '.toon', '.ipynb'):
         return ext[1:]
     return 'unsupported'
 
@@ -166,6 +167,32 @@ def _join_toon(paths: list[Path], output_path: Path) -> None:
     _join_documents(paths, output_path, toon_format.loads, toon_format.dumps, 'TOON')
 
 
+def _join_notebooks(paths: list[Path], output_path: Path) -> None:
+    """One notebook with every notebook's cells in order. Kernel and metadata come from
+    the first."""
+    combined = None
+    seen_ids = set()
+    for path in paths:
+        try:
+            notebook = json.loads(read_text(path))
+        except ValueError as e:
+            raise ValueError(f"{path.name} is not valid JSON: {e}") from None
+        if not isinstance(notebook, dict) or not isinstance(notebook.get('cells'), list):
+            raise ValueError(f"{path.name} is not a Jupyter notebook (v4)")
+        for cell in notebook['cells']:
+            # Cell ids must be unique, and combining a notebook with a copy of itself repeats them
+            if 'id' in cell:
+                while cell['id'] in seen_ids:
+                    cell['id'] = uuid.uuid4().hex[:8]
+                seen_ids.add(cell['id'])
+        if combined is None:
+            combined = notebook
+        else:
+            combined['cells'].extend(notebook['cells'])
+    output_path.write_text(json.dumps(combined, indent=1, ensure_ascii=False) + '\n',
+                           encoding='utf-8')
+
+
 def combine_files(
     file_paths: list[str],
     output_path: str | None = None,
@@ -223,7 +250,7 @@ def combine_files(
     full_output_path = output_dir / output_name
     existed_before = full_output_path.exists()
     writers = {'image': _stack_images, 'pdf': _merge_pdfs, 'csv': _join_csv,
-               'json': _join_json, 'toon': _join_toon}
+               'json': _join_json, 'toon': _join_toon, 'ipynb': _join_notebooks}
     write = writers.get(output_type, _join_text)
     try:
         write(input_paths, full_output_path)

@@ -86,6 +86,7 @@ def test_files_sort_numerically_not_lexically() -> None:
         ("a.CSV", "csv"),
         ("a.json", "json"),
         ("a.toon", "toon"),
+        ("a.ipynb", "ipynb"),
     ],
 )
 def test_file_type_is_detected_from_the_extension(filename: str, expected: str) -> None:
@@ -93,7 +94,7 @@ def test_file_type_is_detected_from_the_extension(filename: str, expected: str) 
 
 
 @pytest.mark.parametrize(
-    "filename", ["logo.svg", "notes.docx", "nb.ipynb", "README"]
+    "filename", ["logo.svg", "notes.docx", "README"]
 )
 def test_formats_that_would_come_out_broken_are_unsupported(filename: str) -> None:
     """Joined as text these are binary junk or invalid csv/json/xml, so they are
@@ -143,14 +144,60 @@ def test_mixed_extensions_are_rejected(work_dirs: WorkDirs) -> None:
 def test_an_unsupported_format_is_rejected_by_name(
     work_dirs: WorkDirs, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Two notebooks joined as text are not valid JSON, which used to be written and
-    reported as a success."""
+    """Word files are zips, which once went to the text branch and failed with a
+    misleading UTF-16 error."""
     input_dir, output_dir = work_dirs
-    (input_dir / "a.ipynb").write_text('{"cells": []}\n')
-    (input_dir / "b.ipynb").write_text('{"cells": []}\n')
+    (input_dir / "a.docx").write_bytes(b"PK\x03\x04\x00\x00")
+    (input_dir / "b.docx").write_bytes(b"PK\x03\x04\x00\x00")
+
+    assert combine(work_dirs, ["a.docx", "b.docx"]) is False
+    assert "Can't combine .docx files yet" in capsys.readouterr().out
+    assert list(output_dir.iterdir()) == []
+
+
+def notebook(*sources: str, cell_id: str | None = None) -> str:
+    """A minimal v4 notebook with one code cell per source."""
+    cells = [{"cell_type": "code", "source": s, "metadata": {}, "outputs": [],
+              "execution_count": None} for s in sources]
+    if cell_id:
+        for cell in cells:
+            cell["id"] = cell_id
+    return json.dumps({"cells": cells, "metadata": {"kernelspec": {"name": "python3"}},
+                       "nbformat": 4, "nbformat_minor": 5})
+
+
+def test_notebooks_are_joined_cell_by_cell(work_dirs: WorkDirs) -> None:
+    input_dir, output_dir = work_dirs
+    (input_dir / "a.ipynb").write_text(notebook("x = 1", "y = 2"))
+    (input_dir / "b.ipynb").write_text(notebook("print(x)"))
+
+    assert combine(work_dirs, ["a.ipynb", "b.ipynb"]) is True
+    combined = json.loads((output_dir / "a_combined.ipynb").read_text(encoding="utf-8"))
+    assert [c["source"] for c in combined["cells"]] == ["x = 1", "y = 2", "print(x)"]
+    assert combined["metadata"]["kernelspec"]["name"] == "python3"
+
+
+def test_a_notebook_combined_with_its_copy_gets_unique_cell_ids(work_dirs: WorkDirs) -> None:
+    """Jupyter requires unique cell ids, and a copy of a notebook repeats every one."""
+    input_dir, output_dir = work_dirs
+    (input_dir / "a.ipynb").write_text(notebook("x = 1", cell_id="abc"))
+    (input_dir / "b.ipynb").write_text(notebook("x = 1", cell_id="abc"))
+
+    assert combine(work_dirs, ["a.ipynb", "b.ipynb"]) is True
+    combined = json.loads((output_dir / "a_combined.ipynb").read_text(encoding="utf-8"))
+    ids = [c["id"] for c in combined["cells"]]
+    assert ids[0] == "abc" and len(set(ids)) == 2
+
+
+def test_json_that_is_not_a_notebook_is_rejected(
+    work_dirs: WorkDirs, capsys: pytest.CaptureFixture[str]
+) -> None:
+    input_dir, output_dir = work_dirs
+    (input_dir / "a.ipynb").write_text(notebook("x = 1"))
+    (input_dir / "b.ipynb").write_text('{"name": "not a notebook"}')
 
     assert combine(work_dirs, ["a.ipynb", "b.ipynb"]) is False
-    assert "Can't combine .ipynb files yet" in capsys.readouterr().out
+    assert "b.ipynb is not a Jupyter notebook" in capsys.readouterr().out
     assert list(output_dir.iterdir()) == []
 
 
