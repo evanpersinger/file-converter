@@ -3,6 +3,8 @@
 Images and PDFs merge into a single PDF, text files are concatenated. Natural sort order.
 """
 
+import csv
+import io
 import os
 import sys
 import re
@@ -20,8 +22,8 @@ pillow_heif.register_heif_opener()
 # Every extension Pillow can open, read once the HEIC opener is registered so .heic counts.
 IMAGE_EXTS = {ext for ext, fmt in Image.registered_extensions().items() if fmt in Image.OPEN}
 
-# Formats that stay valid when joined as text. csv, json, toon and ipynb would come out
-# broken (a second header mid-file, two JSON documents in one), so they are refused.
+# Formats that stay valid when joined as text. json, toon and ipynb would come out
+# broken (two JSON documents in one), so they are refused. csv has its own join.
 TEXT_EXTS = {'.txt', '.md', '.sql', '.r', '.rmd', '.html', '.htm'}
 
 # A combined HEIC is written as JPG, which every viewer opens.
@@ -54,6 +56,8 @@ def get_file_type(file_path: Path) -> str:
         return 'image'
     if ext in TEXT_EXTS:
         return 'text'
+    if ext == '.csv':
+        return 'csv'
     return 'unsupported'
 
 
@@ -119,6 +123,27 @@ def _join_text(paths: list[Path], output_path: Path) -> None:
                 outfile.write('\n')
 
 
+def _join_csv(paths: list[Path], output_path: Path) -> None:
+    """One header row, then every file's rows in order. Every header must match the first."""
+    header: list[str] | None = None
+    rows: list[list[str]] = []
+    for path in paths:
+        # newline='' so quoted newlines inside a cell reach the reader untouched
+        file_rows = [row for row in csv.reader(io.StringIO(read_text(path), newline='')) if row]
+        if not file_rows:
+            raise ValueError(f"{path.name} is empty")
+        if header is None:
+            header = file_rows[0]
+        elif file_rows[0] != header:
+            raise ValueError(f"{path.name} has different columns than {paths[0].name}")
+        rows.extend(file_rows[1:])
+
+    with open(output_path, 'w', encoding='utf-8', newline='') as outfile:
+        writer = csv.writer(outfile)
+        writer.writerow(header)
+        writer.writerows(rows)
+
+
 def combine_files(
     file_paths: list[str],
     output_path: str | None = None,
@@ -175,7 +200,8 @@ def combine_files(
 
     full_output_path = output_dir / output_name
     existed_before = full_output_path.exists()
-    write = {'image': _stack_images, 'pdf': _merge_pdfs}.get(output_type, _join_text)
+    writers = {'image': _stack_images, 'pdf': _merge_pdfs, 'csv': _join_csv}
+    write = writers.get(output_type, _join_text)
     try:
         write(input_paths, full_output_path)
     except Exception as e:

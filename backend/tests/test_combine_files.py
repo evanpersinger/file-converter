@@ -6,6 +6,7 @@ that mixing formats once wrote junk and reported success. And the alias table, w
 the frontend keeps a hand-maintained copy of.
 """
 
+import csv
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -79,6 +80,8 @@ def test_files_sort_numerically_not_lexically() -> None:
         ("a.PDF", "pdf"),
         ("a.txt", "text"),
         ("a.md", "text"),
+        ("a.csv", "csv"),
+        ("a.CSV", "csv"),
     ],
 )
 def test_file_type_is_detected_from_the_extension(filename: str, expected: str) -> None:
@@ -86,7 +89,7 @@ def test_file_type_is_detected_from_the_extension(filename: str, expected: str) 
 
 
 @pytest.mark.parametrize(
-    "filename", ["logo.svg", "notes.docx", "data.csv", "data.json", "nb.ipynb", "README"]
+    "filename", ["logo.svg", "notes.docx", "data.json", "nb.ipynb", "README"]
 )
 def test_formats_that_would_come_out_broken_are_unsupported(filename: str) -> None:
     """Joined as text these are binary junk or invalid csv/json/xml, so they are
@@ -136,14 +139,26 @@ def test_mixed_extensions_are_rejected(work_dirs: WorkDirs) -> None:
 def test_an_unsupported_format_is_rejected_by_name(
     work_dirs: WorkDirs, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Two csv files joined as text get separator rows and a second header mid-file,
-    which used to be written and reported as a success."""
+    """Two JSON files joined as text are not valid JSON, which used to be written and
+    reported as a success."""
+    input_dir, output_dir = work_dirs
+    (input_dir / "a.json").write_text('{"x": 1}\n')
+    (input_dir / "b.json").write_text('{"x": 2}\n')
+
+    assert combine(work_dirs, ["a.json", "b.json"]) is False
+    assert "Can't combine .json files yet" in capsys.readouterr().out
+    assert list(output_dir.iterdir()) == []
+
+
+def test_csv_files_with_different_columns_are_rejected(
+    work_dirs: WorkDirs, capsys: pytest.CaptureFixture[str]
+) -> None:
     input_dir, output_dir = work_dirs
     (input_dir / "a.csv").write_text("x,y\n1,2\n")
-    (input_dir / "b.csv").write_text("x,y\n3,4\n")
+    (input_dir / "b.csv").write_text("x,z\n3,4\n")
 
     assert combine(work_dirs, ["a.csv", "b.csv"]) is False
-    assert "Can't combine .csv files yet" in capsys.readouterr().out
+    assert "b.csv has different columns than a.csv" in capsys.readouterr().out
     assert list(output_dir.iterdir()) == []
 
 
@@ -229,6 +244,17 @@ def test_text_files_keep_the_order_they_were_passed(work_dirs: WorkDirs) -> None
     assert combine(work_dirs, ["two.txt", "one.txt"]) is True
     merged = (output_dir / "two_combined.txt").read_text()
     assert merged.index("beta") < merged.index("alpha")
+
+
+def test_csv_files_keep_one_header_and_every_row_in_order(work_dirs: WorkDirs) -> None:
+    """A quoted newline inside a cell stays one cell, and the second header is dropped."""
+    input_dir, output_dir = work_dirs
+    (input_dir / "a.csv").write_text('name,note\nAnn,"two\nlines"\n')
+    (input_dir / "b.csv").write_text("name,note\n\nBo,hi\n")
+
+    assert combine(work_dirs, ["a.csv", "b.csv"]) is True
+    with open(output_dir / "a_combined.csv", newline="", encoding="utf-8") as f:
+        assert list(csv.reader(f)) == [["name", "note"], ["Ann", "two\nlines"], ["Bo", "hi"]]
 
 
 def test_a_separator_names_each_file_after_the_first(work_dirs: WorkDirs) -> None:
