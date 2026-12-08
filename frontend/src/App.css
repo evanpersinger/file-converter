@@ -470,6 +470,12 @@ h2 {
   border-radius: 0;
 }
 
+/* The shared dark hover fill barely shows on the red, so a box lights up gold instead,
+   paler than the solid gold of a selected one. */
+.formats .format:not(:disabled):not(.selected):hover {
+  background: rgba(232, 200, 122, 0.35);
+}
+
 .format {
   width: 100%;
   padding: 0.65rem 0.45rem;
