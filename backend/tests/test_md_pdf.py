@@ -1023,7 +1023,11 @@ def test_escaped_dollars_around_real_math_become_delimiters(source: str, expecte
     assert normalize_math_delimiters(source) == expected
 
 
-@pytest.mark.parametrize("source", [r"cost \$5", r"\$5 and \$10"])
+@pytest.mark.parametrize("source", [
+    r"cost \$5",
+    r"\$5 and \$10",
+    "Income is in \\$1000s.\n\n\\vspace{1cm}\n\nShe earns \\$60,000 a year.",
+])
 def test_an_escaped_price_stays_escaped(source: str) -> None:
     """Two escaped dollars are not a math span unless the text between them is math."""
     assert normalize_math_delimiters(source) == source
