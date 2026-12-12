@@ -203,7 +203,8 @@ def normalize_math_delimiters(md):
     def unescape_math_dollars(m):
         content = m.group(1)
         return f"${content.strip()}$" if "\\" in content else m.group(0)
-    md = re.sub(r"\\\$((?:[^$])+?)\\\$", unescape_math_dollars, md)
+    # one line only, so a price in one paragraph never pairs with one paragraphs later
+    md = re.sub(r"\\\$([^$\n]+?)\\\$", unescape_math_dollars, md)
 
     # Lone \$ used as an opening delimiter with no closing pair
     md = re.sub(r"\\\$(\s*\\[a-zA-Z])", r"$\1", md)         # \$ \command
