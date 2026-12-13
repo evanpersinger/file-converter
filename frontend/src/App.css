@@ -1158,7 +1158,8 @@ button:disabled {
     width: auto;
     margin: 0 -2rem;
     --pad-left: 1.5rem;
-    padding: 2.5rem 2rem;
+    /* Same small top gap as side by side, so the title sits right under the line. */
+    padding: 0.5rem 2rem 2.5rem;
     border-left: none;
     border-top: 8px solid var(--text);
   }
@@ -1186,7 +1187,8 @@ button:disabled {
     width: auto;
     margin: 0 -2rem;
     --pad-left: 1.5rem;
-    padding: 2.5rem 2rem;
+    /* Same small top gap as side by side, so the title sits right under the line. */
+    padding: 0.5rem 2rem 2.5rem;
     border-left: none;
     border-top: 8px solid var(--text);
   }
