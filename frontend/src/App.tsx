@@ -275,7 +275,6 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
   // Reordering the file list by dragging: the row picked up, and the row it would land on.
   const [dragFrom, setDragFrom] = useState<number | null>(null)
   const [dropAt, setDropAt] = useState<number | null>(null)
-  const fileListRef = useRef<HTMLOListElement>(null)
   // The dropped file currently shown in the preview overlay, null when it's closed.
   const [viewing, setViewing] = useState<File | null>(null)
   // null while loading. An empty list is the answer when Ollama is off, and the reason
@@ -548,7 +547,7 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
 
   // Combine merges in list order, so this is how the user picks the order.
   function moveFile(from: number, to: number) {
-    if (from === to || to < 0 || to >= files.length) return
+    if (from === to) return
     const next = moveItem(files, from, to)
     setFiles(next)
 
@@ -953,7 +952,7 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
         </div>
 
         {files.length > 0 && (
-          <ol ref={fileListRef} className={files.length > 1 ? 'filelist numbered' : 'filelist'}>
+          <ol className={files.length > 1 ? 'filelist numbered' : 'filelist'}>
             {files.map((f, i) => (
               <li
                 key={`${f.name}-${i}`}
@@ -963,9 +962,7 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
                     : undefined
                 }
                 draggable={files.length > 1}
-                // Focusable so Alt+Up / Alt+Down can move it, since dragging needs a mouse.
-                tabIndex={files.length > 1 ? 0 : undefined}
-                title={files.length > 1 ? 'Drag to reorder, or Alt+Up / Alt+Down' : undefined}
+                title={files.length > 1 ? 'Drag to reorder' : undefined}
                 onDragStart={(e) => {
                   e.dataTransfer.effectAllowed = 'move'
                   e.dataTransfer.setData('text/plain', f.name)
@@ -984,17 +981,6 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
                 onDragEnd={() => {
                   setDragFrom(null)
                   setDropAt(null)
-                }}
-                onKeyDown={(e) => {
-                  if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
-                  e.preventDefault()
-                  const to = e.key === 'ArrowUp' ? i - 1 : i + 1
-                  moveFile(i, to)
-                  // The rows are keyed by position, so focus follows the file by hand.
-                  requestAnimationFrame(() => {
-                    const row = fileListRef.current?.children[to]
-                    if (row instanceof HTMLElement) row.focus()
-                  })
                 }}
               >
                 <span title={f.name}>{f.name}</span>
