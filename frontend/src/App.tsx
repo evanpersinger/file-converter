@@ -12,6 +12,7 @@ import type {
 import FileViewer from './FileViewer'
 import { combineLimitMessage, convertLimitMessage, imageLimitMessage, overDetectLimit } from './limits'
 import ModelGroup from './ModelGroup'
+import { moveItem } from './moveItem'
 import ProgressBar from './ProgressBar'
 import { clearSaved, loadSaved, removeSaved, saveResult } from './savedResults'
 import { useProgress } from './useProgress'
@@ -271,6 +272,10 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
   const [dragging, setDragging] = useState(false)
   const [draggingImages, setDraggingImages] = useState(false)
   const [mismatch, setMismatch] = useState<Mismatch | null>(null)
+  // Reordering the file list by dragging: the row picked up, and the row it would land on.
+  const [dragFrom, setDragFrom] = useState<number | null>(null)
+  const [dropAt, setDropAt] = useState<number | null>(null)
+  const fileListRef = useRef<HTMLOListElement>(null)
   // The dropped file currently shown in the preview overlay, null when it's closed.
   const [viewing, setViewing] = useState<File | null>(null)
   // null while loading. An empty list is the answer when Ollama is off, and the reason
@@ -536,6 +541,24 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
       // the mismatch answer.
       clearFormatPicks()
       pickOnlyScript(next[0])
+      setMismatch(null)
+      runDetect(next[0])
+    }
+  }
+
+  // Combine merges in list order, so this is how the user picks the order.
+  function moveFile(from: number, to: number) {
+    if (from === to || to < 0 || to >= files.length) return
+    const next = moveItem(files, from, to)
+    setFiles(next)
+
+    if (next[0] !== files[0]) {
+      // A new first file drives the format buttons and the mismatch check. Its picks only
+      // carry over if it is the same format as the file it replaced.
+      if (canonical(extensionOf(next[0].name)) !== canonical(extensionOf(files[0].name))) {
+        clearFormatPicks()
+        pickOnlyScript(next[0])
+      }
       setMismatch(null)
       runDetect(next[0])
     }
@@ -930,9 +953,50 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
         </div>
 
         {files.length > 0 && (
-          <ol className={files.length > 1 ? 'filelist numbered' : 'filelist'}>
+          <ol ref={fileListRef} className={files.length > 1 ? 'filelist numbered' : 'filelist'}>
             {files.map((f, i) => (
-              <li key={`${f.name}-${i}`}>
+              <li
+                key={`${f.name}-${i}`}
+                className={
+                  dropAt === i && dragFrom !== null && dragFrom !== i
+                    ? (dragFrom < i ? 'drop-after' : 'drop-before')
+                    : undefined
+                }
+                draggable={files.length > 1}
+                // Focusable so Alt+Up / Alt+Down can move it, since dragging needs a mouse.
+                tabIndex={files.length > 1 ? 0 : undefined}
+                title={files.length > 1 ? 'Drag to reorder, or Alt+Up / Alt+Down' : undefined}
+                onDragStart={(e) => {
+                  e.dataTransfer.effectAllowed = 'move'
+                  e.dataTransfer.setData('text/plain', f.name)
+                  setDragFrom(i)
+                }}
+                onDragOver={(e) => {
+                  if (dragFrom === null) return
+                  e.preventDefault()
+                  setDropAt(i)
+                }}
+                onDrop={(e) => {
+                  if (dragFrom === null) return
+                  e.preventDefault()
+                  moveFile(dragFrom, i)
+                }}
+                onDragEnd={() => {
+                  setDragFrom(null)
+                  setDropAt(null)
+                }}
+                onKeyDown={(e) => {
+                  if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
+                  e.preventDefault()
+                  const to = e.key === 'ArrowUp' ? i - 1 : i + 1
+                  moveFile(i, to)
+                  // The rows are keyed by position, so focus follows the file by hand.
+                  requestAnimationFrame(() => {
+                    const row = fileListRef.current?.children[to]
+                    if (row instanceof HTMLElement) row.focus()
+                  })
+                }}
+              >
                 <span title={f.name}>{f.name}</span>
                 <button type="button" className="view" onClick={() => setViewing(f)}>
                   View

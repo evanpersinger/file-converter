@@ -641,6 +641,25 @@ h2 {
   opacity: 0.8;
 }
 
+/* Two or more files can be dragged into the order Combine merges them in. */
+.filelist li[draggable='true'] {
+  cursor: grab;
+}
+
+.filelist li:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+/* Where the dragged file will land: a line above or below the row under the pointer. */
+.filelist li.drop-before {
+  box-shadow: inset 0 3px 0 var(--text);
+}
+
+.filelist li.drop-after {
+  box-shadow: inset 0 -3px 0 var(--text);
+}
+
 .filelist li span {
   overflow: hidden;
   text-overflow: ellipsis;
