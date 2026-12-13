@@ -977,6 +977,10 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
                   if (dragFrom === null) return
                   e.preventDefault()
                   moveFile(dragFrom, i)
+                  // Cleared here as well as on dragend, which doesn't always reach the row
+                  // it started on once the list has re-rendered.
+                  setDragFrom(null)
+                  setDropAt(null)
                 }}
                 onDragEnd={() => {
                   setDragFrom(null)
