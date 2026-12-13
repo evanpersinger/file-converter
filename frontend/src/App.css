@@ -1194,8 +1194,21 @@ button:disabled {
   }
 
   .layout[data-tab='convert'] .log-heading {
+    position: relative;
     margin-inline: -2rem;
     padding-inline: 2rem;
+  }
+
+  /* The sidebar's divider carries on down through the title row, to the line under it.
+     The row starts 2rem left of the sidebar, which is 12rem wide with an 8px border. */
+  .layout[data-tab='convert'] .log-heading::before {
+    content: '';
+    position: absolute;
+    top: -0.5rem;
+    bottom: 0;
+    left: calc(14rem - 8px);
+    width: 8px;
+    background: var(--text);
   }
 }
 
@@ -1256,6 +1269,11 @@ button:disabled {
     /* Stacked, so the 30rem start would become a height. */
     flex: 1 1 auto;
     max-width: none;
+  }
+
+  /* No sidebar divider to carry on once the sidebar is a row of its own. */
+  .layout[data-tab='convert'] .log-heading::before {
+    content: none;
   }
 
   .layout[data-tab='convert'] .sidebar h2 {
