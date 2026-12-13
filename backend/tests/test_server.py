@@ -10,6 +10,7 @@ import contextvars
 import io
 import json
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -241,6 +242,61 @@ def test_json_to_excel_reports_the_json_problem_not_a_missing_csv(
 
     assert response.status_code == 400
     assert "expected a list of objects" in response.json()["hint"]
+
+
+@pytest.fixture
+def rmarkdown_stub(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """R to PDF with rmarkdown replaced: records the .Rmd it was handed and writes a stub PDF
+    where render() would. Set "error" to make the render fail with that R message."""
+    monkeypatch.setitem(server.DEPS, "pandoc", lambda: True)
+    monkeypatch.setitem(server.DEPS, "latex", lambda: True)
+    monkeypatch.setattr(server.Rmd_pdf, "which", lambda tool: f"/usr/bin/{tool}")
+    seen: dict[str, Any] = {"error": None}
+
+    def fake_run_tool(cmd: list[str]) -> subprocess.CompletedProcess:
+        # render("<rmd>", output_format="pdf_document", output_file="<pdf>", output_dir="<dir>")
+        rendered, _, pdf_name, out_dir = re.findall(r'"([^"]*)"', cmd[2])
+        seen["rmd"] = Path(rendered).read_text(encoding="utf-8")
+        if seen["error"]:
+            return subprocess.CompletedProcess(cmd, 1, "", seen["error"])
+        (Path(out_dir) / pdf_name).write_bytes(b"%PDF-1.4\n")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(server.Rmd_pdf, "run_tool", fake_run_tool)
+    return seen
+
+
+def test_r_to_pdf_hands_rmarkdown_the_script_unchanged(
+    client: TestClient, jobs_root: Path, rmarkdown_stub: dict[str, Any],
+) -> None:
+    script = 'library(dplyr)\n# Résumé\nx <- c(1, 2) %>% sum()\nprint(paste("total:", x))\n'
+
+    response = client.post(
+        "/api/convert",
+        data={"target": "r->pdf"},
+        files={"file": ("analysis.R", script.encode())},
+    )
+
+    assert response.status_code == 200
+    assert "analysis.pdf" in response.headers["content-disposition"]
+    assert response.content.startswith(b"%PDF")
+    assert f"```{{r}}\n{script}```\n" in rmarkdown_stub["rmd"]
+    assert not list(jobs_root.iterdir())
+
+
+def test_r_to_pdf_shows_the_r_error_when_the_script_fails(
+    client: TestClient, jobs_root: Path, rmarkdown_stub: dict[str, Any],
+) -> None:
+    rmarkdown_stub["error"] = "Error in library(nope): there is no package called 'nope'"
+
+    response = client.post(
+        "/api/convert",
+        data={"target": "r->pdf"},
+        files={"file": ("analysis.R", b"library(nope)\n")},
+    )
+
+    assert response.status_code == 400
+    assert "there is no package called 'nope'" in response.json()["hint"]
 
 
 @pytest.fixture

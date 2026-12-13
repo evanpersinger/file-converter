@@ -299,14 +299,16 @@ def via_chain(first: Callable, second: Callable):
     """Two converters run back to back, `first` writing into a folder `second` reads from.
 
     Only for chains checked to keep the content intact (CONVERSIONS.md lists the bad ones).
-    When `first` writes nothing, its own message is returned, not `second`'s "No files found".
+    Each step is called like a via_params lambda: (file, input_dir, output_dir). When
+    `first` writes nothing, its own message is returned, not `second`'s "No files found".
     """
     def invoke(job_in: Path, job_out: Path, staged: Path):
         middle = job_out.parent / "middle"
-        result = first(job_in, middle)
-        if not any(middle.glob("*")):
+        result = first(staged, job_in, middle)
+        made = sorted(middle.glob("*"))
+        if not made:
             return result
-        return second(middle, job_out)
+        return second(made[0], middle, job_out)
     return invoke
 
 
@@ -484,7 +486,8 @@ REGISTRY: list[Conversion] = [
     Conversion((".json",), "json->csv", "CSV", ".csv",
                via_params(lambda s, i, o: json_csv.convert_json_to_csv(i, o))),
     Conversion((".json",), "json->xlsx", "Excel", ".xlsx",
-               via_chain(json_csv.convert_json_to_csv, csv_xlsx.convert_csv_to_xlsx)),
+               via_chain(lambda s, i, o: json_csv.convert_json_to_csv(i, o),
+                         lambda s, i, o: csv_xlsx.convert_csv_to_xlsx(i, o))),
     Conversion((".json",), "json->toon", "TOON", ".toon",
                via_params(lambda s, i, o: json_toon.convert_json_to_toon(i, o))),
     Conversion((".toon",), "toon->json", "JSON", ".json",
@@ -695,6 +698,13 @@ REGISTRY: list[Conversion] = [
     Conversion((".r",), "r->rmd", "R Markdown", ".Rmd",
                via_params(lambda s, i, o: R_Rmd.convert_r_to_rmd(
                    str(s), None, input_dir=str(i), output_dir=str(o)))),
+    Conversion((".r",), "r->pdf", "PDF", ".pdf",
+               via_chain(lambda s, i, o: R_Rmd.convert_r_to_rmd(
+                             str(s), None, input_dir=str(i), output_dir=str(o)),
+                         lambda s, i, o: Rmd_pdf.convert_rmd_to_pdf(
+                             str(s), None, input_dir=str(i), output_dir=str(o))),
+               requires=("pandoc", "latex"),
+               note="Runs the script, so its output and plots land in the PDF"),
     Conversion((".rmd",), "rmd->pdf", "PDF", ".pdf",
                via_params(lambda s, i, o: Rmd_pdf.convert_rmd_to_pdf(
                    str(s), None, input_dir=str(i), output_dir=str(o))),
