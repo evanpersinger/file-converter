@@ -188,6 +188,10 @@ main {
 /* Convert Files tab only: tighter heights and gaps, so the Convert and Combine buttons
    sit closer to the top and need less scrolling. The LLM tab shares this markup and
    keeps the sizes set on the plain rules below. */
+main.compact {
+  margin-top: 0.25rem;
+}
+
 main.compact .transfer {
   margin-top: 1rem;
 }
