@@ -295,6 +295,21 @@ def via_params(call: Callable):
     return invoke
 
 
+def via_chain(first: Callable, second: Callable):
+    """Two converters run back to back, `first` writing into a folder `second` reads from.
+
+    Only for chains checked to keep the content intact (CONVERSIONS.md lists the bad ones).
+    When `first` writes nothing, its own message is returned, not `second`'s "No files found".
+    """
+    def invoke(job_in: Path, job_out: Path, staged: Path):
+        middle = job_out.parent / "middle"
+        result = first(job_in, middle)
+        if not any(middle.glob("*")):
+            return result
+        return second(middle, job_out)
+    return invoke
+
+
 def via_cancel_params(call: Callable):
     """`via_params` for a converter that also takes the job's cancel check. Its Conversion
     needs `takes_cancel=True`.
@@ -468,6 +483,8 @@ REGISTRY: list[Conversion] = [
                note="One page per sheet, as large as the sheet needs"),
     Conversion((".json",), "json->csv", "CSV", ".csv",
                via_params(lambda s, i, o: json_csv.convert_json_to_csv(i, o))),
+    Conversion((".json",), "json->xlsx", "Excel", ".xlsx",
+               via_chain(json_csv.convert_json_to_csv, csv_xlsx.convert_csv_to_xlsx)),
     Conversion((".json",), "json->toon", "TOON", ".toon",
                via_params(lambda s, i, o: json_toon.convert_json_to_toon(i, o))),
     Conversion((".toon",), "toon->json", "JSON", ".json",
@@ -686,9 +703,10 @@ REGISTRY: list[Conversion] = [
 
 # combine_files is not here on purpose: it takes 2+ files, which is not the
 # one-file-in/one-file-out shape of a Conversion, so it has its own endpoint.
-# The bad flows in CONVERSIONS.md are chains and one request is one hop, so none is
-# reachable in a single click. Combining is the near miss: stacking images produces
-# the tall image the second flow warns about, and re-uploading it finishes the chain.
+# The via_chain entries are the only multi-hop ones, each checked by hand, so none of the
+# bad flows in CONVERSIONS.md is reachable in a single click. Combining is the near miss:
+# stacking images produces the tall image the second flow warns about, and re-uploading
+# it finishes the chain.
 
 BY_TARGET_ID = {c.target_id: c for c in REGISTRY}
 

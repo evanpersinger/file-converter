@@ -208,6 +208,41 @@ def test_a_source_extension_the_conversion_does_not_accept_is_rejected(
     assert ".csv" in body["hint"]
 
 
+def test_json_to_excel_keeps_every_value_as_written(client: TestClient, jobs_root: Path) -> None:
+    rows = [
+        {"code": "007", "name": "Smith, J", "note": "=1+1", "count": 3, "tags": ["a", "b"]},
+        {"code": "012", "name": "Ünal", "note": "line one\nline two", "count": 4, "tags": None},
+    ]
+
+    response = client.post(
+        "/api/convert",
+        data={"target": "json->xlsx"},
+        files={"file": ("people.json", json.dumps(rows).encode())},
+    )
+
+    assert response.status_code == 200
+    assert "people.xlsx" in response.headers["content-disposition"]
+    sheet = pd.read_excel(io.BytesIO(response.content), dtype=object, keep_default_na=False)
+    assert sheet.to_dict("records") == [
+        {"code": "007", "name": "Smith, J", "note": "=1+1", "count": 3, "tags": '["a", "b"]'},
+        {"code": "012", "name": "Ünal", "note": "line one\nline two", "count": 4, "tags": ""},
+    ]
+    assert not list(jobs_root.iterdir())
+
+
+def test_json_to_excel_reports_the_json_problem_not_a_missing_csv(
+    client: TestClient, jobs_root: Path,
+) -> None:
+    response = client.post(
+        "/api/convert",
+        data={"target": "json->xlsx"},
+        files={"file": ("bad.json", b'{"not": "a list"}')},
+    )
+
+    assert response.status_code == 400
+    assert "expected a list of objects" in response.json()["hint"]
+
+
 @pytest.fixture
 def md_pdf_without_pandoc(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[str]]:
     """Markdown to PDF with pandoc replaced: the converter records the files staged in its
