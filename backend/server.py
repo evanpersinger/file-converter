@@ -36,6 +36,7 @@ import requests
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -1402,3 +1403,11 @@ def _tail(text: str, lines: int = 15) -> str:
     """Last few lines of captured converter output, for error messages."""
     kept = [line for line in text.strip().splitlines() if line.strip()]
     return "\n".join(kept[-lines:])
+
+
+# The built UI (`pnpm build`), served at / so one port carries both the UI and the API, as
+# in the Docker image. Mounted last so the /api routes above still match first. In
+# development Vite serves the UI and proxies /api here instead.
+FRONTEND_DIST = BACKEND.parent / "frontend" / "dist"
+if FRONTEND_DIST.is_dir():
+    app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="frontend")
