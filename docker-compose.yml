@@ -2,6 +2,8 @@
 services:
   app:
     build: .
+    # Kept running: comes back after a crash, a Docker restart or a reboot, until stopped by hand
+    restart: unless-stopped
     # This machine only: the app has no login, so it must not be reachable from the network
     ports:
       - "127.0.0.1:8023:8023"
