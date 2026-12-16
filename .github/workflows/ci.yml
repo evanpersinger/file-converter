@@ -25,9 +25,7 @@ jobs:
       - run: echo "/Library/TeX/texbin" >> "$GITHUB_PATH"
       - run: |
           sudo /Library/TeX/texbin/tlmgr update --self
-          sudo /Library/TeX/texbin/tlmgr install booktabs makecell adjustbox collectbox colortbl float etoolbox \
-            tabularx lm unicode-math xurl bookmark upquote microtype parskip fancyvrb framed \
-            footnotehyperref selnolig
+          sudo /Library/TeX/texbin/tlmgr install makecell adjustbox collectbox framed xurl selnolig
       - run: uv sync
       - run: uv run ruff check backend
       # -rs lists each skipped test and why, so a tool that stops installing shows up
