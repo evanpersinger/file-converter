@@ -1,0 +1,19 @@
+# Run the whole app with `docker compose up --build`, then open http://localhost:8023.
+services:
+  app:
+    build: .
+    # This machine only: the app has no login, so it must not be reachable from the network
+    ports:
+      - "127.0.0.1:8023:8023"
+    environment:
+      # Ollama runs on the host, not in the container, so local models keep the GPU
+      OLLAMA_HOST: http://host.docker.internal:11434
+    extra_hosts:
+      # Docker Desktop provides host.docker.internal, this gives it to Linux too
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # Whisper models download from Hugging Face on first use, kept here across rebuilds
+      - whisper-models:/root/.cache/huggingface
+
+volumes:
+  whisper-models:
