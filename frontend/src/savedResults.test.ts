@@ -112,12 +112,15 @@ describe('saveResult', () => {
   })
 
   it('replaces an earlier result with the same name and moves it to the front', () => {
+    // built once, so the expected times are the saved ones and not a millisecond later
+    const b = result('b.md')
+    const newA = result('a.md', 'new')
     saveResult(result('a.md', 'old'))
-    saveResult(result('b.md'))
+    saveResult(b)
 
-    saveResult(result('a.md', 'new'))
+    saveResult(newA)
 
-    expect(loadSaved()).toEqual([result('a.md', 'new'), result('b.md')])
+    expect(loadSaved()).toEqual([newA, b])
   })
 
   it('keeps only the newest 20 results', () => {
