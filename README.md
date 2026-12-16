@@ -25,6 +25,23 @@ uv run uvicorn server:app --app-dir backend --reload --port 8019 --loop asyncio
 
 Open the address Vite prints. Both have to be running.
 
+### With Docker
+
+The image has every system tool in it, so this works on any OS with nothing else installed
+but Docker:
+
+```bash
+docker compose up --build
+```
+
+Open http://localhost:8023. The first build takes several minutes and the image is about 4.5 GB.
+
+- It only answers on this computer, like the local setup.
+- Local models use the Ollama running on your computer (outside Docker), so they keep its GPU.
+- Whisper models are kept in a Docker volume, so they download once.
+- API keys aren't passed in yet, so the OpenAI and Anthropic routes don't work in Docker.
+- Mermaid diagrams don't render, since mermaid-filter isn't in the image.
+
 Pick files, pick a target format, convert, download. **View** previews a file before or
 after converting. The **Convert Files (LLM)** tab turns PDFs and handwriting photos into
 Markdown with an LLM: local Ollama (free, pull the model first with `ollama pull <model>`),
