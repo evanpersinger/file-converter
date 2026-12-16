@@ -919,7 +919,7 @@ class RejectNonLocalRequests:
             if _hostname(host) not in LOCAL_HOSTS or (origin and not _is_local_origin(origin)):
                 response = _error(
                     "This backend only answers requests from the web UI on this computer.",
-                    "Open the UI at http://localhost:3004.",
+                    "Open the UI at http://localhost:3004 (http://localhost:8023 in Docker).",
                     status=403,
                 )
                 await response(scope, receive, send)
