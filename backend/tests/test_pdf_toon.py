@@ -185,6 +185,20 @@ def test_tables_on_different_pages_with_different_headers_stay_separate(
     }
 
 
+def test_a_new_table_at_the_top_of_the_next_page_is_not_joined_by_position(
+    work_dirs: WorkDirs,
+) -> None:
+    """The first table runs to the bottom of its page and the second starts at the top of the
+    next, with the same columns, but `no` in a column of numbers marks a new header."""
+    input_dir, _ = work_dirs
+    first = [["id", "name"], *[[str(100 + n), f"Person {n}"] for n in range(32)]]
+    # same widest cells as the first table, so the column edges line up
+    second = [["no", "guest"], *[[str(200 + n), f"Person {n}"] for n in range(30, 32)]]
+    pdf_from_tables(input_dir / "data.pdf", [first, second])
+
+    assert list(toon_format.loads(convert(work_dirs))) == ["table_1", "table_2"]
+
+
 def test_a_table_is_only_joined_to_the_one_on_the_page_right_before(
     work_dirs: WorkDirs,
 ) -> None:
