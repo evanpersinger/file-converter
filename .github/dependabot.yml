@@ -36,3 +36,18 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+
+  # The Dockerfile's base images. Python stays on 3.12 like CI (newer versions lack wheels
+  # for some deps) and Node on 22, so only their patch-level images update.
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    groups:
+      docker:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
