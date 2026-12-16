@@ -1,0 +1,51 @@
+name: Docker
+
+# The image takes several minutes to build, so only when what goes into it changes
+on:
+  push:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - docker-compose.yml
+      - pyproject.toml
+      - uv.lock
+      - frontend/package.json
+      - frontend/pnpm-lock.yaml
+      - .github/workflows/docker.yml
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - docker-compose.yml
+      - pyproject.toml
+      - uv.lock
+      - frontend/package.json
+      - frontend/pnpm-lock.yaml
+      - .github/workflows/docker.yml
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up --build --detach
+      # Builds are never pushed anywhere. Starting it checks the app boots, not only builds.
+      - name: Wait for the app
+        run: timeout 120 bash -c 'until curl -sf http://localhost:8023/api/health; do sleep 2; done'
+      - name: The UI is served
+        run: curl -sf http://localhost:8023/ | grep -q '<div id="root">'
+      - name: Every system tool is found
+        run: |
+          docker compose exec -T -w /app/backend app python -c "
+          import server
+          missing = [n for n in ('tesseract', 'pandoc', 'latex', 'libreoffice', 'chrome')
+                     if not server.DEPS[n]()]
+          assert not missing, f'missing in the image: {missing}'
+          "
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs
