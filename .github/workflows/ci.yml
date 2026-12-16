@@ -18,13 +18,20 @@ jobs:
         with:
           python-version: "3.12"
       - run: brew install libmagic tesseract pandoc
-      # Temporary: the download is failing its checksum. Remove continue-on-error once it
-      # installs again, since the LibreOffice tests are skipped without it.
       - run: brew install --cask libreoffice
-        continue-on-error: true
+      # BasicTeX plus the packages md_pdf's header and pandoc's template need, so the
+      # md_pdf render tests (needs_latex) run instead of being skipped
+      - run: brew install --cask basictex
+      - run: echo "/Library/TeX/texbin" >> "$GITHUB_PATH"
+      - run: |
+          sudo /Library/TeX/texbin/tlmgr update --self
+          sudo /Library/TeX/texbin/tlmgr install booktabs makecell adjustbox collectbox colortbl float etoolbox \
+            tabularx lm unicode-math xurl bookmark upquote microtype parskip fancyvrb framed \
+            footnotehyperref selnolig
       - run: uv sync
       - run: uv run ruff check backend
-      - run: uv run pytest
+      # -rs lists each skipped test and why, so a tool that stops installing shows up
+      - run: uv run pytest -rs
 
   frontend:
     runs-on: ubuntu-latest
