@@ -14,7 +14,7 @@ import toon_format
 
 from batch_convert import INPUT_DIR, OUTPUT_DIR, convert_files
 from external_tool import run_tool
-from toon_tables import FoundTable, tables_to_data
+from toon_tables import FoundTable, column_values, tables_to_data
 
 # The tables are read in a process of their own, see pdf_tables_worker.py for why.
 _WORKER = Path(__file__).resolve().with_name("pdf_tables_worker.py")
@@ -63,16 +63,31 @@ def _read_page_tables(pdf_file) -> list[_Page]:
     return json.loads(result.stdout)
 
 
+def _starts_with_a_header(above: _Placed, below: _Placed) -> bool:
+    """Whether `below`'s first row reads as a header: it would turn one of `above`'s typed
+    columns (numbers, true/false) back into text."""
+    # shortcut: when every column of `above` is text there is nothing to tell by, so it joins
+    # on position alone; compare header-like rows if all-text tables get merged wrongly
+    for column in range(len(above.rows[0])):
+        body = [row[column] for row in above.rows[1:]]
+        joined = [*body, below.rows[0][column]]
+        if column_values(body) is not body and column_values(joined) is joined:
+            return True
+    return False
+
+
 def _carries_on(above: _Placed, below: _Placed) -> bool:
     """Whether `below`, the first table on a page, is the rest of `above`, the last table on
     the page before, judging by where they sit: the same columns, lined up edge to edge, with
-    `above` reaching the bottom of its page and `below` starting at the top of its own."""
+    `above` reaching the bottom of its page and `below` starting at the top of its own, and
+    `below` not opening with a header row of its own."""
     return (
         len(above.rows[0]) == len(below.rows[0])
         and abs(above.bbox[0] - below.bbox[0]) <= EDGE_TOLERANCE
         and abs(above.bbox[2] - below.bbox[2]) <= EDGE_TOLERANCE
         and above.bbox[3] >= above.page_height * (1 - PAGE_BAND)
         and below.bbox[1] <= below.page_height * PAGE_BAND
+        and not _starts_with_a_header(above, below)
     )
 
 
