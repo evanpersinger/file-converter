@@ -920,7 +920,7 @@ def _sandboxed(command: list[str], folder: Path | None) -> list[str]:
 
 
 def _pandoc_once(md_text, output_path, from_fmt, header_path, mermaid_filter, resource_dir=None):
-    """Run pandoc once on md_text. Returns (ok, error_message).
+    """Run pandoc once on md_text. Returns (ok, message): pandoc's warnings when ok, the error when not.
 
     md_text is written to a temp file, so a relative image link like `plot.png` would be looked
     up in the server's own working folder. resource_dir is where it is looked up instead.
@@ -961,11 +961,18 @@ def _pandoc_once(md_text, output_path, from_fmt, header_path, mermaid_filter, re
                 pass
 
     if result.returncode == 0 and output_path.exists():
-        return True, ""
+        return True, (result.stderr or "").strip()
     error_msg = result.stderr.strip() if result.stderr else "unknown error"
     if result.stdout:
         error_msg += f"\nstdout: {result.stdout.strip()}"
     return False, error_msg
+
+
+def _report_missing_characters(warnings):
+    """Print the characters xelatex drew blank, since the PDF is still made without them (#111)."""
+    chars = dict.fromkeys(re.findall(r"Missing character: There is no (\S+)", warnings))
+    if chars:
+        print(f"  no font has these characters, they are blank in the PDF: {' '.join(chars)}")
 
 
 def run_pandoc(rich_md, safe_md, output_path, input_name, resource_dir=None):
@@ -984,6 +991,7 @@ def run_pandoc(rich_md, safe_md, output_path, input_name, resource_dir=None):
         ok, err = _pandoc_once(rich_md, output_path, PANDOC_FROM, header_path, mermaid_filter, resource_dir)
         if ok:
             print(f"Converted {input_name} to {output_path.name}")
+            _report_missing_characters(err)
             return True
 
         # Full render failed: report the likely culprit and try the safe render.
@@ -997,6 +1005,7 @@ def run_pandoc(rich_md, safe_md, output_path, input_name, resource_dir=None):
         ok, err2 = _pandoc_once(safe_md, output_path, PANDOC_FROM_SAFE, header_path, mermaid_filter, resource_dir)
         if ok:
             print(f"  produced a PDF in safe mode (math shown as text): {input_name} to {output_path.name}")
+            _report_missing_characters(err2)
             return True
 
         print(f"pandoc failed: {err2}")

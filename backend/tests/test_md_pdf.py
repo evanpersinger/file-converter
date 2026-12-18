@@ -1457,6 +1457,34 @@ def test_an_error_that_names_no_command_still_retries_in_safe_mode(
     assert "undefined LaTeX command" not in out
 
 
+MISSING_CHARACTER_WARNINGS = (
+    "[WARNING] Missing character: There is no 𝓍 (U+1D4CD) (U+1D4CD) in font latinmodern-math.otf!\n"
+    "[WARNING] Missing character: There is no ☺ (U+263A) (U+263A) in font lmroman10-regular!\n"
+    "[WARNING] Missing character: There is no 𝓍 (U+1D4CD) (U+1D4CD) in font latinmodern-math.otf!"
+)
+
+
+@pytest.mark.parametrize("results", [[(True, MISSING_CHARACTER_WARNINGS)], [(False, "x"), (True, MISSING_CHARACTER_WARNINGS)]])
+def test_characters_no_font_has_are_named_once_each_after_either_render(
+    results: list[tuple[bool, str]], scripted_pandoc: ScriptedPandoc, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    scripted_pandoc(*results)
+
+    assert run_pandoc("RICH", "SAFE", tmp_path / "out.pdf", "notes.md") is True
+
+    assert "they are blank in the PDF: 𝓍 ☺\n" in capsys.readouterr().out
+
+
+def test_a_render_with_every_character_drawn_names_none(
+    scripted_pandoc: ScriptedPandoc, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    scripted_pandoc((True, "[WARNING] Could not fetch resource x.png"))
+
+    run_pandoc("RICH", "SAFE", tmp_path / "out.pdf", "notes.md")
+
+    assert "blank in the PDF" not in capsys.readouterr().out
+
+
 def test_when_both_renders_fail_the_safe_error_is_reported(
     scripted_pandoc: ScriptedPandoc, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -1888,6 +1916,13 @@ def test_unmapped_math_symbols_are_drawn(work_dirs: WorkDirs, capsys: pytest.Cap
     assert "safe mode" not in log
     drawn = set(text)
     assert [s for s in symbols if s != " " and s not in drawn] == []
+
+
+@needs_latex
+def test_a_character_no_font_has_is_named_in_the_log(work_dirs: WorkDirs, capsys: pytest.CaptureFixture[str]) -> None:
+    log, _ = render(work_dirs, capsys, "a 𝓍 b\n")
+
+    assert "they are blank in the PDF: 𝓍" in log
 
 
 @needs_latex
