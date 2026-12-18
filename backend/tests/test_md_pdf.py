@@ -745,11 +745,25 @@ def test_diagrams_separated_by_prose_are_fenced_separately() -> None:
 # Symbols outside the maps
 
 
-@pytest.mark.parametrize("source", ["a ⨁ b", "ℵ"])
-def test_unmapped_symbols_pass_through_untouched(source: str) -> None:
-    """Nothing in the maps matches these, so they stay as typed. The text font has no
-    glyph for them, so they draw blank until someone maps them."""
-    assert convert_symbols(source) == source
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("a ⨁ b", "a $⨁$ b"),
+        ("ℵ", "$ℵ$"),
+        ("The field ℬ here", "The field $ℬ$ here"),
+        ("ℬ𝒞", "$ℬ𝒞$"),
+        ("𝒳ₙ and 𝐱²", "$𝒳_{n}$ and $𝐱^{2}$"),
+        ("$x ⊙ y$", "$x ⊙ y$"),
+        ("`ℬ`", "`ℬ`"),
+    ],
+)
+def test_unmapped_math_symbols_move_into_math_as_typed(source: str, expected: str) -> None:
+    """The text font has no glyph for these but the math font does (#111)."""
+    assert convert_symbols(source) == expected
+
+
+def test_a_symbol_outside_the_math_blocks_passes_through_untouched() -> None:
+    assert convert_symbols("a ✗ b") == "a ✗ b"
 
 
 def test_an_uncommon_but_mapped_operator_still_converts() -> None:
@@ -1835,6 +1849,24 @@ def test_every_mapped_symbol_is_drawn(work_dirs: WorkDirs, capsys: pytest.Captur
 
     assert "safe mode" not in log, "a mapped command does not exist, so the whole file fell back"
     assert MISSING_GLYPH not in text
+
+
+@needs_latex
+def test_unmapped_math_symbols_are_drawn(work_dirs: WorkDirs, capsys: pytest.CaptureFixture[str]) -> None:
+    """Each of these drew blank before #111. The math font has a glyph for every one.
+    Also drawn but left out here: ϑ ς ϖ ϱ ϰ, 𝒙 and ⅓ ⅔ ⅛ ⅜ ⅝ ⅞, since the PDF's text
+    reports them as other characters (𝜗, 𝐱, separate digits)."""
+    symbols = (
+        "𝒜ℬ𝒞ℰℐ𝒢𝒥𝒦ℳ𝒪𝒫𝒬ℛ𝒮𝒯𝒰𝒱𝒲𝒳𝒴𝒵 𝔸𝔹𝔻𝔽𝔾ℍ𝕀𝕁𝕂𝕃𝕄𝕆𝕊𝕋𝕌𝕎𝕏𝕐 𝔄𝔅𝔤𝔥𝐱𝐗𝑥𝑋 ⋮⋱ "
+        "⟺⟵⟸⟷↗↘⇄⇑⇓↕↖↙↩↪⟼⇌⇀↼ ⊙⊘⊖⊛ ⋃⋂⊄⊊⊈⊅⊉⊋∌∄∁⊎⊓⊔⊏⊐⊑⊒ ∬∭∯ ℑℜℏℵℶℷ ⟪⟫⟮⟯ "
+        "∙⋆⋄⋇⋉⋊ ∡∟∆ ∎□■ ✓"
+    )
+
+    log, text = render(work_dirs, capsys, f"In prose {symbols} and 𝒳ₙ\n")
+
+    assert "safe mode" not in log
+    drawn = set(text)
+    assert [s for s in symbols if s != " " and s not in drawn] == []
 
 
 @needs_latex

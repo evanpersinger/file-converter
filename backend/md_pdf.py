@@ -113,9 +113,20 @@ PRECOMPOSED_ACCENTS = {
     "\u1fb1": "\u03b1\u0304",  # alpha with a bar
 }
 
+# Unicode math letters and symbols that have no table entry. The text font has no glyph for
+# them but the math font does, so they are kept as typed and moved into math mode (#111).
+# Letters: the math alphanumeric block (bold, italic, script, fraktur, blackboard), the
+# letterlike script and Hebrew letters, and the Greek variants.
+_MATH_LETTERS = "\U0001d400-\U0001d7ffℬℰℐℳℛℍℑℜℏℵℶℷϑςϖϱϰ"
+# Symbols: arrows, math operators, misc math symbols, geometric shapes, vulgar fractions, ✓.
+_MATH_SYMBOLS = (
+    _MATH_LETTERS
+    + "\u2190-\u21ff\u2200-\u22ff\u27c0-\u27ff\u2900-\u297f\u2a00-\u2aff\u25a0-\u25ff\u2153-\u215e✓"
+)
+
 # Character classes reused across the script regexes.
 _GREEK_CLASS = "α-ωΑ-Ωθεϵϕ"
-_SCRIPT_BASE = r"A-Za-z0-9ℝℕℤℚℂ𝔼ℙℓ𝒩ℒℱℋ𝒟𝕍𝟙∑∏∫∮" + _GREEK_CLASS + r"\)\]"
+_SCRIPT_BASE = r"A-Za-z0-9ℝℕℤℚℂ𝔼ℙℓ𝒩ℒℱℋ𝒟𝕍𝟙∑∏∫∮" + _MATH_LETTERS + _GREEK_CLASS + r"\)\]"
 # A subscript run. There is no unicode subscript "." or ",", so one between subscript
 # characters stays inside the run (t₀.₉₇₅,₁₀ -> t_{0.975,10}); a trailing one does not.
 _SUB_CHARS = "".join(re.escape(c) for c in SUBSCRIPT_TO_LATEX)
@@ -814,6 +825,12 @@ def convert_symbols(md):
                     lambda m, s=sym: m.group(0) if _in_math(m.string, m.start()) else f"${s}$",
                     md)
         md = _merge_touching_math(md)
+
+    # Unmapped math letters and symbols stay unicode, moved into math where the font has them
+    md = re.sub(f"[{_MATH_SYMBOLS}]",
+                lambda m: m.group(0) if _in_math(m.string, m.start()) else f"${m.group(0)}$",
+                md)
+    md = _merge_touching_math(md)
 
     # Trim whitespace inside $...$ (tex_math_dollars wants no padding)
     md = re.sub(r"(?<!\$)\$([^$]+?)\$(?!\$)",
