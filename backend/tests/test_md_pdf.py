@@ -762,8 +762,29 @@ def test_unmapped_math_symbols_move_into_math_as_typed(source: str, expected: st
     assert convert_symbols(source) == expected
 
 
-def test_a_symbol_outside_the_math_blocks_passes_through_untouched() -> None:
-    assert convert_symbols("a ✗ b") == "a ✗ b"
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("a ✗ b", r"a \texttt{✗} b"),
+        ("$x ✔ y$", r"$x \texttt{✔} y$"),
+        ("◻", r"$\texttt{◻}$"),
+    ],
+)
+def test_symbols_only_the_mono_font_has_are_drawn_in_it(source: str, expected: str) -> None:
+    assert convert_symbols(source) == expected
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("√x", r"$\sqrt{x}$"),
+        ("∛8", r"$\sqrt[3]{8}$"),
+        ("∜(x+1)", r"$\sqrt[4]{x+1}$"),
+        ("∛", r"$\sqrt[3]{}$"),
+    ],
+)
+def test_cube_and_fourth_roots_become_radicals_with_an_index(source: str, expected: str) -> None:
+    assert convert_symbols(source) == expected
 
 
 def test_an_uncommon_but_mapped_operator_still_converts() -> None:
@@ -1867,6 +1888,15 @@ def test_unmapped_math_symbols_are_drawn(work_dirs: WorkDirs, capsys: pytest.Cap
     assert "safe mode" not in log
     drawn = set(text)
     assert [s for s in symbols if s != " " and s not in drawn] == []
+
+
+@needs_latex
+def test_symbols_only_the_mono_font_has_are_drawn(work_dirs: WorkDirs, capsys: pytest.CaptureFixture[str]) -> None:
+    log, text = render(work_dirs, capsys, "a ◻ ◼ ✔ ✗ ✘ ★ ☆ ‣ b and $x ✗ y$\n")
+
+    assert "safe mode" not in log
+    assert [s for s in "◻◼✔✗✘★☆‣" if s not in text] == []
+    assert "\\texttt" not in text
 
 
 @needs_latex

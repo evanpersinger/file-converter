@@ -119,10 +119,15 @@ PRECOMPOSED_ACCENTS = {
 # letterlike script and Hebrew letters, and the Greek variants.
 _MATH_LETTERS = "\U0001d400-\U0001d7ffℬℰℐℳℛℍℑℜℏℵℶℷϑςϖϱϰ"
 # Symbols: arrows, math operators, misc math symbols, geometric shapes, vulgar fractions, ✓.
+# The roots √ ∛ ∜ (U+221A-221C) are left out, _convert_sqrt needs them bare to find their argument.
 _MATH_SYMBOLS = (
     _MATH_LETTERS
-    + "\u2190-\u21ff\u2200-\u22ff\u27c0-\u27ff\u2900-\u297f\u2a00-\u2aff\u25a0-\u25ff\u2153-\u215e✓"
+    + "\u2190-\u21ff\u2200-\u2219\u221d-\u22ff\u27c0-\u27ff\u2900-\u297f\u2a00-\u2aff"
+    + "\u25a0-\u25ff\u2153-\u215e✓"
 )
+# Neither font has these, but the mono font does (Menlo, DejaVu Sans Mono), so they are drawn in it
+MONO_SYMBOLS = "◻◼✔✗✘★☆‣"
+_ROOT_INDEX = {"√": "", "∛": "[3]", "∜": "[4]"}
 
 # Character classes reused across the script regexes.
 _GREEK_CLASS = "α-ωΑ-Ωθεϵϕ"
@@ -572,7 +577,8 @@ def _merge_touching_math(md):
 
 
 def _convert_sqrt(md, bare=False):
-    r"""Turn √(...) and √x into \sqrt{...} so the radical sits on the line with a bar.
+    r"""Turn √(...) and √x into \sqrt{...} so the radical sits on the line with a bar,
+    and ∛ / ∜ the same way into \sqrt[3]{...} / \sqrt[4]{...}.
 
     A bare \surd glyph hangs below the baseline and draws no bar, so √ needs its
     argument. Runs after the other symbol passes: any $..$ already wrapped inside the
@@ -581,10 +587,12 @@ def _convert_sqrt(md, bare=False):
     out = []
     i = 0
     while True:
-        start = md.find("√", i)
-        if start == -1:
+        found = re.compile("[√∛∜]").search(md, i)
+        if not found:
             out.append(md[i:])
             break
+        start = found.start()
+        index = _ROOT_INDEX[found.group(0)]
         out.append(md[i:start])
         # inside an existing $..$ already? then no new delimiters
         wrap = "" if bare or "".join(out).count("$") % 2 else "$"
@@ -603,8 +611,12 @@ def _convert_sqrt(md, bare=False):
             m = re.match(r"[A-Za-z0-9.]+", md[j:])
             arg = m.group(0) if m else None
             end = j + (m.end() if m else 0)
-        if arg is None:
+        if arg is None and not index:
             out.append(rf"{wrap}\surd{wrap}")
+            i = j
+        elif arg is None:
+            # a cube or fourth root with nothing after it: an empty radical still shows the index
+            out.append(rf"{wrap}\sqrt{index}{{}}{wrap}")
             i = j
         else:
             arg = _convert_sqrt(arg.replace("$", ""), bare=True)
@@ -614,7 +626,7 @@ def _convert_sqrt(md, bare=False):
                 lambda m: "^{" + "".join(SUPERSCRIPT_TO_LATEX[c] for c in m.group(0)) + "}",
                 arg,
             )
-            out.append(rf"{wrap}\sqrt{{{arg}}}{wrap}")
+            out.append(rf"{wrap}\sqrt{index}{{{arg}}}{wrap}")
             i = end
     return "".join(out)
 
@@ -831,6 +843,8 @@ def convert_symbols(md):
                 lambda m: m.group(0) if _in_math(m.string, m.start()) else f"${m.group(0)}$",
                 md)
     md = _merge_touching_math(md)
+    # \texttt works in and out of math; the lookbehind keeps a second pass from nesting it
+    md = re.sub(rf"(?<!\\texttt\{{)([{MONO_SYMBOLS}])", r"\\texttt{\1}", md)
 
     # Trim whitespace inside $...$ (tex_math_dollars wants no padding)
     md = re.sub(r"(?<!\$)\$([^$]+?)\$(?!\$)",
