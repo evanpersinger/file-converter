@@ -175,6 +175,13 @@ LATEX_HEADER = """\\usepackage[margin=1in]{geometry}
 % Additional protection using AtBeginEnvironment - only within table
 \\AtBeginEnvironment{table}{\\nopagebreak[4]}
 \\AtEndEnvironment{table}{\\nopagebreak[4]}
+% Box every code block: pandoc writes plain ones as verbatim, highlighted ones as Highlighting
+\\usepackage{fancyvrb}
+\\RecustomVerbatimEnvironment{verbatim}{Verbatim}{frame=single}
+\\makeatletter
+\\@ifundefined{Highlighting}{}{%
+\\RecustomVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\\\\{\\},frame=single}}
+\\makeatother
 """
 
 
