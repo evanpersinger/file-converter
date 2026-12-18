@@ -34,6 +34,11 @@ SUPERSCRIPT_TO_LATEX = {
     "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5",
     "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9", "⁺": "+", "⁻": "-",
     "⁼": "=", "⁽": "(", "⁾": ")", "ⁿ": "n", "ⁱ": "i", "ᵀ": "T",
+    # the other modifier letters, so a run like ℝⁿˣᵐ keeps all of it (#111)
+    "ᵃ": "a", "ᵇ": "b", "ᶜ": "c", "ᵈ": "d", "ᵉ": "e", "ᶠ": "f", "ᵍ": "g",
+    "ʰ": "h", "ʲ": "j", "ᵏ": "k", "ˡ": "l", "ᵐ": "m", "ᵒ": "o", "ᵖ": "p",
+    "ʳ": "r", "ˢ": "s", "ᵗ": "t", "ᵘ": "u", "ᵛ": "v", "ʷ": "w", "ˣ": "x",
+    "ʸ": "y", "ᶻ": "z",
 }
 SUBSCRIPT_TO_LATEX = {
     "₀": "0", "₁": "1", "₂": "2", "₃": "3", "₄": "4", "₅": "5",
@@ -110,6 +115,7 @@ ACCENT_COMMANDS = {"\u0302": "hat", "\u0304": "bar", "\u0303": "tilde"}
 PRECOMPOSED_ACCENTS = {
     "\u0177": "y\u0302", "\u0176": "Y\u0302",  # y and Y with a hat
     "\u0233": "y\u0304", "\u0232": "Y\u0304",  # y and Y with a bar
+    "\u1ef9": "y\u0303", "\u1ef8": "Y\u0303",  # y and Y with a tilde
     "\u1fb1": "\u03b1\u0304",  # alpha with a bar
 }
 
@@ -828,6 +834,10 @@ def convert_symbols(md):
     # Merge adjacent math blocks created above
     md = _merge_touching_math(md)
     md = _combine_adjacent_math(md)
+
+    # A typed script right after a span belongs to it: $\mathbb{E}$_x -> $\mathbb{E}_x$,
+    # $\chi^{2}$_{(n-p)} -> $\chi^{2}_{(n-p)}$. Left outside, the _ is read as italics.
+    md = re.sub(r"(?<!\$)(\$[^$\n]+)\$((?:[_^](?:\{[^{}\n]*\}|[A-Za-z0-9]))+)", r"\1\2$", md)
 
     # Symbols that render best as unicode kept in math mode. Checked by position like the
     # loop above: a $ next to the symbol (the old check) split "$a ≤ b$" into "$a$≤$b$",

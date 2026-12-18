@@ -792,13 +792,31 @@ def test_an_uncommon_but_mapped_operator_still_converts() -> None:
 
 
 def test_a_superscript_outside_the_map_is_left_alone() -> None:
-    assert convert_symbols("xᵃ") == "xᵃ"
+    assert convert_symbols("xᵝ") == "xᵝ"
 
 
 def test_a_partly_mappable_script_run_converts_only_the_mappable_part() -> None:
     """Note this is the opposite of pdf_md's rule, where _map_chars refuses to convert
     a run at all unless every character in it maps. Here the run is split."""
-    assert convert_symbols("x²ᵃ") == r"$x^{2}$ᵃ"
+    assert convert_symbols("x²ᵝ") == r"$x^{2}$ᵝ"
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("ℝⁿˣᵐ", r"$\mathbb{R}^{nxm}$"),
+        ("xᵃ", r"$x^{a}$"),
+        ("ỹᵢ", r"$\tilde{y}_{i}$"),
+        ("Ỹ", r"$\tilde{Y}$"),
+        ("𝔼_x[f]", r"$\mathbb{E}_x$[f]"),
+        ("χ²_{(n-p)}", r"$\chi^{2}_{(n-p)}$"),
+        ("$a$ and $b$_x", "$a$ and $b_x$"),
+        ("snake_case", "snake_case"),
+    ],
+)
+def test_scripts_that_used_to_be_dropped_are_kept(source: str, expected: str) -> None:
+    """Each of these lost its script before #111."""
+    assert convert_symbols(source) == expected
 
 
 # A hung pandoc
