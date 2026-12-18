@@ -125,10 +125,11 @@ PRECOMPOSED_ACCENTS = {
 # letterlike script and Hebrew letters, and the Greek variants.
 _MATH_LETTERS = "\U0001d400-\U0001d7ffℬℰℐℳℛℍℑℜℏℵℶℷϑςϖϱϰ"
 # Symbols: arrows, math operators, misc math symbols, geometric shapes, vulgar fractions, ✓.
-# The roots √ ∛ ∜ (U+221A-221C) are left out, _convert_sqrt needs them bare to find their argument.
+# The roots √ ∛ ∜ (U+221A-221C) are left out, _convert_sqrt needs them bare to find their
+# argument, and so is the minus sign − (U+2212), which the text font already draws.
 _MATH_SYMBOLS = (
     _MATH_LETTERS
-    + "\u2190-\u21ff\u2200-\u2219\u221d-\u22ff\u27c0-\u27ff\u2900-\u297f\u2a00-\u2aff"
+    + "\u2190-\u21ff\u2200-\u2211\u2213-\u2219\u221d-\u22ff\u27c0-\u27ff\u2900-\u297f\u2a00-\u2aff"
     + "\u25a0-\u25ff\u2153-\u215e✓"
 )
 # Neither font has these, but the mono font does (Menlo, DejaVu Sans Mono), so they are drawn in it

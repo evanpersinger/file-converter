@@ -1929,7 +1929,9 @@ def test_unmapped_math_symbols_are_drawn(work_dirs: WorkDirs, capsys: pytest.Cap
         "∙⋆⋄⋇⋉⋊ ∡∟∆ ∎□■ ✓"
     )
 
-    log, text = render(work_dirs, capsys, f"In prose {symbols} and 𝒳ₙ\n")
+    # One group per line: a long unbroken run is one math span that can't wrap and runs off the page
+    lines = "\n\n".join(f"In prose {group} here" for group in symbols.split())
+    log, text = render(work_dirs, capsys, f"{lines}\n\nand 𝒳ₙ\n")
 
     assert "safe mode" not in log
     drawn = set(text)
