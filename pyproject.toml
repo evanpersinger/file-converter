@@ -45,7 +45,7 @@ dependencies = [
 
     # PDF Generation & Manipulation
     "reportlab>=4.4.4",
-    "pypdf>=6.0.0",
+    "pypdf>=7.2.0",
     "pymupdf>=1.26.4",
     "pymupdf4llm>=0.0.17",
 
