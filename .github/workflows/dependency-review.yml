@@ -1,0 +1,21 @@
+name: Dependency review
+
+# Fails a PR that adds or bumps to a package with a known serious security problem
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/dependency-review-action@v5
+        with:
+          # Lower ones stay as Dependabot alerts: some have no fix yet, so every update of
+          # those packages would fail
+          fail-on-severity: high
+          # Dev packages run on our machines too
+          fail-on-scopes: runtime, development, unknown
