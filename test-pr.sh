@@ -11,11 +11,11 @@ if [ ! -d "$code" ]; then
   exit 1
 fi
 
-docker build -t file-converter-pr "$code"
+docker build -t "file-converter-pr-$pr" "$code"
 
 echo "PR #$pr ($(git -C "$code" rev-parse --short HEAD)) is at http://localhost:8024"
 # This machine only, on its own port so the normal app can stay up next to it.
 # The container gets its own keys file, never this repo's .env.
 docker run --rm -p 127.0.0.1:8024:8023 \
   --mount "type=bind,source=$HOME/.config/file-converter-pr/keys,target=/app/.env,readonly" \
-  file-converter-pr
+  "file-converter-pr-$pr"
