@@ -1,0 +1,33 @@
+name: CodeQL
+
+# GitHub's security scanner. Its one-click setup skips PRs from forks, this doesn't.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Weekly, new checks can find problems in old code
+    - cron: "23 9 * * 1"
+
+permissions:
+  contents: read
+  # Saves the results to the repo's Security tab
+  security-events: write
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          # It reads the code without building or running it
+          build-mode: none
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"
