@@ -468,7 +468,7 @@ h2 {
 
 /* Drawn here instead of natively: the native box disappears into the red, and ticks
    where this one shows an x. */
-.llm-route .option input {
+.option input {
   appearance: none;
   display: grid;
   place-content: center;
@@ -483,7 +483,7 @@ h2 {
   cursor: inherit;
 }
 
-.llm-route .option input:checked::before {
+.option input:checked::before {
   content: '\00d7';
   font-size: 1.5rem;
   line-height: 1;
@@ -1357,10 +1357,10 @@ button:disabled {
     padding-inline: 2rem;
   }
 
-  /* Stacked, the grid runs page edge to page edge and down onto the row's bottom line. */
+  /* Stacked, the grid runs page edge to page edge, with the checkboxes under it. */
   .layout[data-tab='convert'] .formats {
     grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
-    margin: calc(-1.5rem - var(--line-mid)) -2rem -2.5rem;
+    margin: calc(-1.5rem - var(--line-mid)) -2rem 0;
   }
 
   /* Full-width model and script buttons would stretch across the whole page. */

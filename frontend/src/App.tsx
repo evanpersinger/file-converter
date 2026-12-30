@@ -16,6 +16,7 @@ import { moveItem } from './moveItem'
 import ProgressBar from './ProgressBar'
 import { clearSaved, loadSaved, removeSaved, saveResult } from './savedResults'
 import { useProgress } from './useProgress'
+import { variantsIn } from './variants'
 import './App.css'
 
 type Status =
@@ -377,7 +378,8 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
   const routesFor = (formatExt: string) => targets.filter((t) => t.ext === formatExt)
 
   const selected = targets.find((t) => t.id === target) ?? null
-  const variants = selected ? routesFor(selected.ext).slice(1) : []
+  // The variants that can be checked right now. The rest are shown greyed out.
+  const usableVariants = new Set(selected ? routesFor(selected.ext).slice(1).map((v) => v.id) : [])
 
   // The LLM tab's route, once both a Markdown format and a model are picked.
   const llmRoute = llmTargets.find((t) => t.script === script && t.provider === model?.provider) ?? null
@@ -790,11 +792,12 @@ function Converter({ tab, active }: { tab: Tab; active: boolean }) {
           </p>
         )}
 
-        {variants.map((v) => (
+        {formats && variantsIn(formats).map((v) => (
           <label key={v.id} className="option">
             <input
               type="checkbox"
-              checked={target === v.id}
+              disabled={!usableVariants.has(v.id)}
+              checked={selected?.id === v.id}
               onChange={(e) => setTarget(e.target.checked ? v.id : routesFor(v.ext)[0].id)}
             />
             <span>{v.label}</span>
