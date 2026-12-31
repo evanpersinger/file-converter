@@ -11,9 +11,9 @@ describe('readCsv', () => {
     ])
   })
 
-  it('keeps splitting on commas when the header has as many semicolons', () => {
-    expect(rowsOf('name,colours (first; second)\nSam,red; blue')).toEqual([
-      ['name', 'colours (first; second)'],
+  it('splits on commas when the header has one, however many semicolons are in it', () => {
+    expect(rowsOf('first; optional,last; optional\nSam,red; blue')).toEqual([
+      ['first; optional', 'last; optional'],
       ['Sam', 'red; blue'],
     ])
   })

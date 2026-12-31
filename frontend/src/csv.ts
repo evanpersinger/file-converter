@@ -1,10 +1,10 @@
-const SEPARATORS = [',', ';', '\t']
+// In the order they are looked for, so a ; is only text when the header has a comma or a tab.
+const SEPARATORS = [',', '\t', ';']
 
-/** The separator used most in the header, outside quotes. A tie goes to the comma. */
+/** The first of the separators found in the header, outside quotes. */
 function separatorOf(text: string): string {
   const header = /^(?:"[^"]*"|[^"\r\n])*/.exec(text)?.[0].replace(/"[^"]*"/g, '') ?? ''
-  const uses = (separator: string) => header.split(separator).length
-  return SEPARATORS.reduce((best, separator) => (uses(separator) > uses(best) ? separator : best))
+  return SEPARATORS.find((separator) => header.includes(separator)) ?? ','
 }
 
 /**
