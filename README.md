@@ -43,8 +43,8 @@ Open http://localhost:8023. The first build takes several minutes and the image 
 - Mermaid diagrams don't render, since mermaid-filter isn't in the image.
 
 Pick files, pick a target format, convert, download. **View** previews a file before or
-after converting. The **Convert Files (LLM)** tab turns PDFs and handwriting photos into
-Markdown with an LLM: local Ollama (free, pull the model first with `ollama pull <model>`),
+after converting, and shows a CSV as a table (its first 1,000 rows). The
+**Convert Files (LLM)** tab turns PDFs and handwriting photos into Markdown with an LLM: local Ollama (free, pull the model first with `ollama pull <model>`),
 OpenAI, or Anthropic (the last two cost money and need `OPENAI_API_KEY` or
 `ANTHROPIC_API_KEY` in a `.env` file at the repo root, copy `.env.example` to start).
 Before an OpenAI or Anthropic conversion runs, it shows a rough cost range and asks you to
@@ -105,7 +105,8 @@ cd frontend && pnpm lint && pnpm test && pnpm build
 ```
 
 Tests that need a missing tool are skipped, not failed. CI installs `libmagic`, `tesseract`,
-`pandoc` and LibreOffice first.
+`pandoc`, LibreOffice and BasicTeX first. It runs the backend checks only when something they
+use changes, and the frontend checks only when the frontend changes.
 
 ## Good to know
 
@@ -119,6 +120,9 @@ Tests that need a missing tool are skipped, not failed. CI installs `libmagic`, 
   computer. Keep them in the Markdown file's folder, or add them in the web UI's Images box.
 - **Pages to convert** in the web UI limits a PDF to some of its pages, like `3-7` or `1,4,6-8`.
   Leave it empty for all of them. Several PDFs share the one range.
+- **Use LiteParse** (PDF to Markdown) reads the PDF's text with another library. Headings, code
+  blocks and paragraphs come out better, but it can scramble a table that has no borders.
+- **Text (tables/layout)** (images to text) is slower, but better for grids and columns.
 - Excel to PDF puts each sheet on one page, as large as the sheet needs.
 - A file to convert is capped at 500 MB, a PowerPoint at 1.5 GB, and a video or audio file at 5 GB. Combine takes up to 500 MB across all its files.
 - The web UI runs up to 4 conversions at once. A fifth (another tab, say) waits for a free
