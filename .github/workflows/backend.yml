@@ -1,9 +1,23 @@
-name: CI
+name: Backend CI
 
+# Mac runners are scarce, so only when something the backend tests read changes.
+# App.tsx is here because test_combine_files.py checks its alias table.
 on:
   push:
     branches: [main]
+    paths:
+      - backend/**
+      - pyproject.toml
+      - uv.lock
+      - frontend/src/App.tsx
+      - .github/workflows/backend.yml
   pull_request:
+    paths:
+      - backend/**
+      - pyproject.toml
+      - uv.lock
+      - frontend/src/App.tsx
+      - .github/workflows/backend.yml
 
 permissions:
   contents: read
@@ -30,23 +44,3 @@ jobs:
       - run: uv run ruff check backend
       # -rs lists each skipped test and why, so a tool that stops installing shows up
       - run: uv run pytest -rs
-
-  frontend:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-        with:
-          package_json_file: frontend/package.json
-          cache: true
-          cache_dependency_path: frontend/pnpm-lock.yaml
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm test
-      - run: pnpm build
