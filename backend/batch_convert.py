@@ -3,6 +3,7 @@
 A converter names its source and target extensions and the one step that writes the file.
 """
 
+import codecs
 from collections.abc import Callable
 from pathlib import Path
 
@@ -26,8 +27,8 @@ def read_text(path: str | Path, translate_newlines: bool = False) -> str:
     try:
         text = data.decode('utf-8-sig')
     except UnicodeDecodeError:
-        # UTF-16 is full of NUL bytes, and cp1252 would decode them into a table of garbage
-        if b'\x00' in data:
+        # A UTF-16 file with only non-ASCII characters may have a BOM but no NUL bytes.
+        if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)) or b'\x00' in data:
             raise ValueError("not UTF-8 or Windows-1252 text (UTF-16 is not supported)") from None
         text = data.decode('cp1252', errors='replace')
     if translate_newlines:

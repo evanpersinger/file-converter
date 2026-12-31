@@ -6,8 +6,10 @@ read as markup), that the folder loop only picks up .sql files, and the two fail
 messages callers show verbatim.
 """
 
+import os
 from pathlib import Path
 
+import fitz
 from pypdf import PdfReader
 
 from sql_pdf import convert_sql_files, create_pdf_from_sql
@@ -32,6 +34,31 @@ def test_pdf_contains_title_and_source_as_written(tmp_path: Path) -> None:
     assert "SQL File: query" in text
     assert "SELECT a & b FROM t" in text
     assert "WHERE x < 1 AND y > 2;" in text
+
+
+def test_sql_title_preserves_literal_markup(tmp_path: Path) -> None:
+    name = "a&lt;b&gt;c" if os.name == "nt" else "a<b>c"
+    sql = tmp_path / f"{name}.sql"
+    sql.write_text("SELECT 1;", encoding="utf-8")
+    out = tmp_path / "query.pdf"
+
+    assert create_pdf_from_sql(sql, out)
+    assert f"SQL File: {name}" in pdf_text(out)
+
+
+def test_indented_sql_keeps_its_indent_and_wraps(tmp_path: Path) -> None:
+    sql = tmp_path / "indent.sql"
+    sql.write_text("SELECT\n\tfirst,\n    second, " + "col, " * 40 + "last;", encoding="utf-8")
+    out = tmp_path / "indent.pdf"
+
+    assert create_pdf_from_sql(sql, out)
+    with fitz.open(out) as document:
+        page = document[0]
+        words = {word[4]: word for word in page.get_text("words")}
+        assert words["first,"][0] > words["SELECT"][0] + 20
+        assert words["second,"][0] == words["first,"][0]
+        assert words["last;"][1] > words["second,"][1]
+        assert len(page.search_for("col,")) == 40
 
 
 def test_missing_source_returns_false_instead_of_raising(tmp_path: Path) -> None:

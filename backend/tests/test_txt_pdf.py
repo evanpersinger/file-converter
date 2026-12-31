@@ -3,6 +3,7 @@
 It has its own loop rather than convert_files: it returns True or False and prints.
 """
 
+import os
 from pathlib import Path
 
 import fitz
@@ -66,6 +67,29 @@ def test_a_windows_1252_file_is_read(work_dirs: WorkDirs) -> None:
 
     assert txt_pdf.convert_txt_to_pdf("legacy.txt", None, input_dir, output_dir) is True
     assert "café" in pdf_text(output_dir / "legacy.pdf")
+
+
+def test_utf8_bom_is_not_drawn_or_reported(
+    work_dirs: WorkDirs, capsys: pytest.CaptureFixture[str]
+) -> None:
+    input_dir, output_dir = work_dirs
+    (input_dir / "notes.txt").write_bytes("first line\r\nsecond line".encode("utf-8-sig"))
+
+    assert txt_pdf.convert_txt_to_pdf("notes.txt", None, input_dir, output_dir)
+    assert "Warning" not in capsys.readouterr().out
+    assert pdf_text(output_dir / "notes.pdf").splitlines() == [
+        "Text File: notes", "first line", "second line"
+    ]
+
+
+def test_filename_is_literal_text_in_the_title(work_dirs: WorkDirs) -> None:
+    input_dir, output_dir = work_dirs
+    # Windows forbids angle brackets, but entity references also need escaping.
+    name = "R&D &lt;x&gt; notes" if os.name == "nt" else "R&D <x> notes"
+    (input_dir / f"{name}.txt").write_text("notes", encoding="utf-8")
+
+    assert txt_pdf.convert_txt_to_pdf(f"{name}.txt", None, input_dir, output_dir)
+    assert f"Text File: {name}" in pdf_text(output_dir / f"{name}.pdf")
 
 
 def test_leading_spaces_keep_their_indent(work_dirs: WorkDirs) -> None:

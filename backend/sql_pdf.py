@@ -5,6 +5,7 @@ No syntax highlighting and no reformatting.
 
 import argparse
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -13,6 +14,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
 from batch_convert import INPUT_DIR, OUTPUT_DIR, read_text
 from find_files import find_files
+from txt_pdf import source_line_markup, warn_undrawable_chars
 
 
 def create_pdf_from_sql(sql_file_path, output_path) -> bool:
@@ -20,6 +22,7 @@ def create_pdf_from_sql(sql_file_path, output_path) -> bool:
     try:
         sql_path = Path(sql_file_path)
         sql_content = read_text(sql_path, translate_newlines=True)
+        warn_undrawable_chars(sql_content)
 
         styles = getSampleStyleSheet()
         sql_style = ParagraphStyle(
@@ -40,12 +43,10 @@ def create_pdf_from_sql(sql_file_path, output_path) -> bool:
             "SQLTitle", parent=styles["Title"], fontSize=16, spaceAfter=20, alignment=1
         )
 
-        story = [Paragraph(f"SQL File: {sql_path.stem}", title_style), Spacer(1, 20)]
+        story = [Paragraph(f"SQL File: {escape(sql_path.stem)}", title_style), Spacer(1, 20)]
         for line in sql_content.split("\n"):
             if line.strip():
-                # Paragraph parses XML-ish markup, so escape the characters SQL uses freely.
-                escaped = line.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-                story.append(Paragraph(escaped, sql_style))
+                story.append(Paragraph(source_line_markup(line), sql_style))
             else:
                 story.append(Spacer(1, 6))
 

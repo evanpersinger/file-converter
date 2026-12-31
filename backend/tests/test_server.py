@@ -373,6 +373,37 @@ def test_formats_say_which_conversions_take_images(client: TestClient) -> None:
     assert "takesImages" not in entries["md->toon"]
 
 
+@pytest.mark.parametrize("ext", ["txt", "sql"])
+def test_undrawable_characters_reach_the_pdf_result_log(
+    client: TestClient, jobs_root: Path, ext: str
+) -> None:
+    response = client.post(
+        "/api/convert",
+        data={"target": f"{ext}->pdf"},
+        files={"file": (f"notes.{ext}", "café 你好你".encode())},
+    )
+
+    assert response.status_code == 200
+    assert json.loads(response.headers["X-Conversion-Log"]) == [
+        "Warning: 2 character(s) can't be drawn and will be blank or wrong in the PDF: 你好"
+    ]
+
+
+@pytest.mark.parametrize("ext", ["txt", "sql"])
+@pytest.mark.parametrize("text", ["hello", "你好"])
+def test_utf16_pdf_upload_explains_the_encoding_error(
+    client: TestClient, jobs_root: Path, ext: str, text: str
+) -> None:
+    response = client.post(
+        "/api/convert",
+        data={"target": f"{ext}->pdf"},
+        files={"file": (f"notes.{ext}", text.encode("utf-16"))},
+    )
+
+    assert response.status_code == 400
+    assert "UTF-16 is not supported" in response.json()["hint"]
+
+
 def test_images_the_markdown_links_but_nobody_added_are_listed_in_the_result_log(
     client: TestClient, jobs_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

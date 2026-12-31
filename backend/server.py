@@ -694,7 +694,7 @@ REGISTRY: list[Conversion] = [
                via_params(lambda s, i, o: html_md.convert_html_to_markdown(i, o)),
                requires=("pandoc",)),
     Conversion((".sql",), "sql->pdf", "PDF", ".pdf",
-               via_params(lambda s, i, o: sql_pdf.convert_sql_files(i, o))),
+               via_params(lambda s, i, o: sql_pdf.create_pdf_from_sql(s, o / f"{s.stem}.pdf"))),
     Conversion((".ipynb",), "ipynb->pdf", "PDF", ".pdf",
                via_params(lambda s, i, o: ipynb_pdf.convert_notebook_to_pdf(
                    str(s), None, input_dir=i, output_dir=o)),
@@ -990,6 +990,7 @@ _MODEL_NOTE = re.compile(r"Model note(?: \(page (\d+)\))?: (.*)")
 _MISSING_IMAGES = re.compile(
     r"Warning: the PDF shows a description instead of these images, they were not added: (.*)"
 )
+_MISSING_GLYPHS = re.compile(r"Warning: \d+ character\(s\) can't be drawn ")
 
 # Longest a single reason can be in the log, so a huge exception message can't blow past
 # the size limit on a response header.
@@ -1000,8 +1001,8 @@ def _plain_log(output: str) -> list[str]:
     """The lines of a converter's printed output that tell the user what happened to their
     file, reworded as plain sentences: which pages failed and why, how many pages made it,
     where a cancel or an output limit stopped it, any note the model left about its
-    transcription, and which linked images were not added. The progress lines are left out, the progress bar already shows
-    those."""
+    transcription, and any missing images or characters. Progress updates are shown
+    separately in the progress bar."""
     lines = []
     for raw in re.split(r"[\r\n]+", output):
         # Checked first and anchored to the line start, so a note that happens to quote one
@@ -1009,6 +1010,8 @@ def _plain_log(output: str) -> list[str]:
         if match := _MODEL_NOTE.match(raw):
             where = f" on page {match[1]}" if match[1] else ""
             lines.append(f"Model note{where}: {match[2][:_LOG_LINE_MAX]}")
+        elif _MISSING_GLYPHS.match(raw):
+            lines.append(raw[:_LOG_LINE_MAX])
         elif match := _SKIPPED_PAGE.search(raw):
             reason = match[3][:_LOG_LINE_MAX]
             lines.append(f"Page {match[1]} of {match[2]} could not be converted: {reason}")

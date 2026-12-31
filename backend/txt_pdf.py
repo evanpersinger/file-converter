@@ -8,11 +8,13 @@ import os
 import re
 import sys
 from pathlib import Path
+from xml.sax.saxutils import escape
+
 from reportlab.lib.pagesizes import letter
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 
-from batch_convert import INPUT_DIR, OUTPUT_DIR
+from batch_convert import INPUT_DIR, OUTPUT_DIR, read_text
 from find_files import find_files
 
 MAX_WARNED_CHARS = 20
@@ -27,6 +29,23 @@ def undrawable_chars(text: str) -> list[str]:
         except UnicodeEncodeError:
             missing.append(char)
     return missing
+
+
+def warn_undrawable_chars(text: str) -> None:
+    """Name the characters that won't survive a conversion to Courier."""
+    missing = undrawable_chars(text)
+    if missing:
+        shown = ''.join(missing[:MAX_WARNED_CHARS])
+        if len(missing) > MAX_WARNED_CHARS:
+            shown += '...'
+        print(f"Warning: {len(missing)} character(s) can't be drawn and will be blank or wrong "
+              f"in the PDF: {shown}")
+
+
+def source_line_markup(line: str) -> str:
+    """Preserve indentation and aligned columns, leaving single spaces available for wrapping."""
+    escaped = escape(line.expandtabs(4))
+    return re.sub(r'^ +| {2,}', lambda m: '&nbsp;' * len(m.group()), escaped)
 
 
 # Convert a .txt file to PDF
@@ -59,19 +78,8 @@ def convert_txt_to_pdf(
     full_output_path = output_dir / pdf_name
 
     try:
-        # Read text file, falling back to Windows-1252 for legacy (non-UTF-8) files
-        try:
-            with open(full_input_path, 'r', encoding='utf-8') as file:
-                text_content = file.read()
-        except UnicodeDecodeError:
-            with open(full_input_path, 'r', encoding='cp1252', errors='replace') as file:
-                text_content = file.read()
-
-        missing = undrawable_chars(text_content)
-        if missing:
-            shown = ''.join(missing[:MAX_WARNED_CHARS]) + ('...' if len(missing) > MAX_WARNED_CHARS else '')
-            print(f"Warning: {len(missing)} character(s) can't be drawn and will be blank or wrong "
-                  f"in the PDF: {shown}")
+        text_content = read_text(full_input_path, translate_newlines=True)
+        warn_undrawable_chars(text_content)
 
         # Create PDF document
         doc = SimpleDocTemplate(str(full_output_path), pagesize=letter)
@@ -103,7 +111,7 @@ def convert_txt_to_pdf(
 
         # Add title
         filename = full_input_path.stem
-        title = Paragraph(f"Text File: {filename}", title_style)
+        title = Paragraph(f"Text File: {escape(filename)}", title_style)
         story.append(title)
         story.append(Spacer(1, 20))
 
@@ -111,13 +119,7 @@ def convert_txt_to_pdf(
         lines = text_content.split('\n')
         for line in lines:
             if line.strip():
-                # Escape special characters for reportlab
-                escaped_line = line.expandtabs(4).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
-                # Paragraph collapses spaces, so leading spaces and runs of 2+ become non-breaking.
-                # Single spaces stay normal so long lines still wrap at word boundaries.
-                preserved_line = re.sub(r'^ +| {2,}', lambda m: '&nbsp;' * len(m.group()), escaped_line)
-                para = Paragraph(preserved_line, normal_style)
-                story.append(para)
+                story.append(Paragraph(source_line_markup(line), normal_style))
             else:
                 story.append(Spacer(1, 11))  # Empty line spacing, one line tall
 
