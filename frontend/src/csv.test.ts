@@ -11,6 +11,20 @@ describe('readCsv', () => {
     ])
   })
 
+  it('leaves a semicolon in a cell alone when the header has a comma', () => {
+    expect(rowsOf('song,artists\nSweet,daze;MaceyOMaze\n')).toEqual([
+      ['song', 'artists'],
+      ['Sweet', 'daze;MaceyOMaze'],
+    ])
+  })
+
+  it('splits on semicolons when the header has no comma, and leaves a comma in a cell alone', () => {
+    expect(rowsOf('name;price\nCoffee;3,5\n')).toEqual([
+      ['name', 'price'],
+      ['Coffee', '3,5'],
+    ])
+  })
+
   it('splits on commas when the header has one, however many semicolons are in it', () => {
     expect(rowsOf('first; optional,last; optional\nSam,red; blue')).toEqual([
       ['first; optional', 'last; optional'],
