@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { PptxViewer } from '@aiden0z/pptx-renderer'
 import 'highlight.js/styles/vs2015.css'
 import { extensionOf } from './api'
+import { readCsv } from './csv'
 import { highlightCode, parseNotebook } from './notebook'
 import type { ParsedNotebook } from './notebook'
 
@@ -16,6 +17,8 @@ const TEXT_EXTS = ['.csv', '.txt', '.sql', '.r', '.rmd', '.md', '.ipynb', '.json
 // The files the Copy button shows for, so a converted result can be pasted without downloading it.
 const COPYABLE_EXTS = ['.md', '.txt']
 const COPY_FEEDBACK_MS = 2000
+// Drawing every row of a huge CSV would freeze the page.
+const MAX_CSV_ROWS = 1000
 
 // The backend sends every converted file as application/octet-stream, and a browser
 // saves that instead of showing it. This already picks how to render by extension, so
@@ -63,9 +66,9 @@ const COPY_LABELS: Record<CopyState, string> = {
 /**
  * Preview a file before it's converted. Images and PDFs render directly, pptx decks and
  * docx documents are drawn in the browser, heic photos are decoded to a JPEG in the browser
- * first (no browser renders raw HEIC in an <img>), plain-text formats (csv, txt, sql, R,
- * md, Rmd, ipynb, json, toon) show as text. Anything else (xlsx, ...) says so rather than
- * showing nothing.
+ * first (no browser renders raw HEIC in an <img>), a csv shows as a table, plain-text
+ * formats (txt, sql, R, md, Rmd, ipynb, json, toon) show as text. Anything else (xlsx, ...)
+ * says so rather than showing nothing.
  */
 export default function FileViewer({ file, onClose }: FileViewerProps) {
   const ext = extensionOf(file.name)
@@ -75,6 +78,7 @@ export default function FileViewer({ file, onClose }: FileViewerProps) {
   const isDocx = ext === '.docx'
   const isHeic = ext === '.heic'
   const isText = TEXT_EXTS.includes(ext)
+  const isCsv = ext === '.csv'
   const isMarkdown = ext === '.md'
   const isR = ext === '.r'
   const isIpynb = ext === '.ipynb'
@@ -450,6 +454,7 @@ export default function FileViewer({ file, onClose }: FileViewerProps) {
           {isText && (
             text === null
               ? <p className="muted">Loading...</p>
+              : isCsv ? <CsvTable text={text} tableStyle={zoomStyle} />
               : isIpynb
                 ? (
                   notebook
@@ -475,6 +480,36 @@ export default function FileViewer({ file, onClose }: FileViewerProps) {
           )}
         </div>
       </div>
+    </div>
+  )
+}
+
+function CsvTable({ text, tableStyle }: { text: string; tableStyle: CSSProperties }) {
+  const { rows, total } = useMemo(() => readCsv(text, MAX_CSV_ROWS + 1), [text]) // + 1 for the header
+  if (rows.length === 0) return <p className="muted">This file is empty</p>
+
+  const [header, ...body] = rows
+  // Rows and cells have no stable id, and they are only ever replaced wholesale (a new file
+  // read), never reordered in place, so their index is the key.
+  return (
+    <div className="csv-preview">
+      <div className="csv-scroll">
+        <table style={tableStyle}>
+          <thead>
+            <tr>{header.map((cell, index) => <th key={index} scope="col">{cell}</th>)}</tr>
+          </thead>
+          <tbody>
+            {body.map((row, rowIndex) => (
+              <tr key={rowIndex}>{row.map((cell, index) => <td key={index}>{cell}</td>)}</tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {total > rows.length && (
+        <p className="muted">
+          Showing the first {body.length.toLocaleString()} of {(total - 1).toLocaleString()} rows
+        </p>
+      )}
     </div>
   )
 }

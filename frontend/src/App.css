@@ -904,6 +904,53 @@ h2 {
   padding: 1.5rem;
 }
 
+/* The table scrolls by itself, so the row count under it stays in view. */
+.csv-preview {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 0;
+}
+
+/* The same plain page as the markdown preview. */
+.csv-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border-radius: 4px;
+  background: #f7f6f2;
+  color: #1c1c1c;
+}
+
+/* Separate borders, since collapsed ones scroll away from under the sticky header.
+   max-content stops a file with many columns from squeezing each one to a word. */
+.csv-scroll table {
+  width: max-content;
+  border-spacing: 0;
+  font-size: 0.75rem;
+  text-align: left;
+}
+
+.csv-scroll :is(th, td) {
+  max-width: 24rem;
+  height: 1lh; /* an empty row is as tall as the rest */
+  padding: 0.3rem 0.6rem;
+  border: solid #d3cfc4;
+  border-width: 0 1px 1px 0;
+  vertical-align: top;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.csv-scroll th {
+  position: sticky;
+  top: 0;
+  background: #e6e2d6;
+  font-weight: 600;
+}
+
 /* highlight.js's vs2015 theme (imported in FileViewer.tsx) supplies the dark
    background and token colors on .hljs itself; this just rounds the corners to
    match the markdown preview's box treatment. */
