@@ -46,10 +46,14 @@ def _infer_lossless(column: pd.Series) -> pd.Series:
 
 
 def _write_workbook(source: Path, dest: Path) -> None:
-    # Read as text so pandas' own guessing can't damage anything, then put back
-    # only the types that survive being printed out again. read_text also takes a CSV
-    # that is not UTF-8, which pandas alone would refuse.
-    df = pd.read_csv(io.StringIO(read_text(source)), dtype=str).apply(_infer_lossless)
+    # Keep the first row as cells. Using it as column names would rename blank or
+    # repeated headings and let pandas take extra fields in the next row as an index.
+    table = pd.read_csv(
+        io.StringIO(read_text(source)), header=None, dtype=str, keep_default_na=False, na_values=[""]
+    )
+    # Only empty fields are missing. Text such as "NA" can be a country code.
+    headers = table.iloc[0].fillna("").tolist()
+    df = table.iloc[1:].apply(_infer_lossless)
 
     # xlsxwriter rather than the default openpyxl. openpyxl stores any string
     # starting with '=' as a live formula, which both loses the original text
@@ -59,7 +63,7 @@ def _write_workbook(source: Path, dest: Path) -> None:
         engine="xlsxwriter",
         engine_kwargs={"options": {"strings_to_formulas": False}},
     ) as writer:
-        df.to_excel(writer, index=False)
+        df.to_excel(writer, index=False, header=headers)
 
 
 def convert_csv_to_xlsx(

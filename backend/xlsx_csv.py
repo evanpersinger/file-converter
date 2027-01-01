@@ -22,6 +22,17 @@ def _safe_name(sheet_name: str) -> str:
     return cleaned or "sheet"
 
 
+def _csv_name(stem: str, used: set[str]) -> str:
+    """Keep sheet outputs distinct even on a case-insensitive filesystem."""
+    name = f"{stem}.csv"
+    suffix = 2
+    while name.casefold() in used:
+        name = f"{stem}_{suffix}.csv"
+        suffix += 1
+    used.add(name.casefold())
+    return name
+
+
 # pandas stringifies a date-only cell as "2024-01-05 00:00:00" under dtype=str.
 _MIDNIGHT = r" 00:00:00(?:\.0+)?$"
 
@@ -57,6 +68,8 @@ def convert_xlsx_to_csv(
 
     converted = []
     errors = []
+    # Scope collisions to this batch so rerunning it still replaces the same files.
+    used: set[str] = set()
 
     for file in excel_files:
         # Get just the filename (outside the try so it's always available for errors)
@@ -77,19 +90,20 @@ def convert_xlsx_to_csv(
             # as something else: '007' as the number 7, 'TRUE' as the word True. There
             # is nothing to lose by reading as text here, since the output is a CSV and
             # a CSV carries no types either way.
-            sheets = _trim_midnight(pd.read_excel(file, sheet_name=None, dtype=str))
+            # The first row is part of the grid, including duplicate and empty cells.
+            sheets = _trim_midnight(
+                pd.read_excel(file, sheet_name=None, header=None, dtype=str, keep_default_na=False)
+            )
 
             for sheet_name, df in sheets.items():
                 # A single-sheet workbook keeps the plain name. Naming it after the
                 # sheet would rename the common case to serve the rare one.
-                if len(sheets) == 1:
-                    csv_filename = f"{stem}.csv"
-                else:
-                    csv_filename = f"{stem}_{_safe_name(sheet_name)}.csv"
+                base = stem if len(sheets) == 1 else f"{stem}_{_safe_name(sheet_name)}"
+                csv_filename = _csv_name(base, used)
 
                 csv_path = os.path.join(output_dir, csv_filename)
                 existed_before = os.path.exists(csv_path)
-                df.to_csv(csv_path, index=False)
+                df.to_csv(csv_path, index=False, header=False)
                 print(f"Converted {filename} [{sheet_name}] to {csv_filename}")
                 if existed_before:
                     print(f"Overwrote existing file: {csv_filename}")

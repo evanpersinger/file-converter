@@ -143,6 +143,36 @@ def test_each_sheet_gets_its_own_named_file(work_dirs: WorkDirs) -> None:
     assert "Converted 2 file(s)" in summary
 
 
+def test_literal_text_and_repeated_headers_in_a_workbook(work_dirs: WorkDirs) -> None:
+    input_dir, output_dir = work_dirs
+    book = openpyxl.Workbook()
+    book.active.append(["a", "a", None, "code"])
+    book.active.append(["NA", "null", None, "00123"])
+    book.save(input_dir / "book.xlsx")
+
+    xlsx_csv.convert_xlsx_to_csv(input_dir, output_dir)
+
+    assert (output_dir / "book.csv").read_text(encoding="utf-8") == (
+        "a,a,,code\nNA,null,,00123\n"
+    )
+
+
+def test_colliding_sheet_names_keep_every_grid(work_dirs: WorkDirs) -> None:
+    input_dir, output_dir = work_dirs
+    with pd.ExcelWriter(input_dir / "book.xlsx") as writer:
+        for i, name in enumerate(["A<B", "A>B", "a_b", "A_B_2"]):
+            pd.DataFrame({"value": [i]}).to_excel(writer, sheet_name=name, index=False)
+
+    # Converting the same workbook again replaces its outputs in place.
+    for _ in range(2):
+        summary = xlsx_csv.convert_xlsx_to_csv(input_dir, output_dir)
+        assert "Converted 4 file(s)" in summary
+        outputs = {p.name: p.read_text(encoding="utf-8") for p in output_dir.iterdir()}
+        assert outputs["book_A_B.csv"] == "value\n0\n"
+        assert outputs["book_A_B_2.csv"] == "value\n1\n"
+        assert sorted(outputs.values()) == [f"value\n{i}\n" for i in range(4)]
+
+
 def test_a_single_sheet_workbook_keeps_the_plain_name(work_dirs: WorkDirs) -> None:
     """Naming every output after its sheet would rename the common case to serve the
     rare one, so a one-sheet workbook still produces book.csv."""

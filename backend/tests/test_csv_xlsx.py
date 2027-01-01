@@ -77,6 +77,17 @@ def test_an_empty_csv_is_reported_rather_than_raised(work_dirs: WorkDirs) -> Non
     assert "empty.csv" in summary
 
 
+def test_a_row_wider_than_the_header_is_reported(work_dirs: WorkDirs) -> None:
+    input_dir, output_dir = work_dirs
+    (input_dir / "wide.csv").write_text("a,b\n1,2,3\n", encoding="utf-8")
+
+    summary = csv_xlsx.convert_csv_to_xlsx(input_dir, output_dir)
+
+    assert "1 failed: wide.csv" in summary
+    assert "line 2" in summary
+    assert not (output_dir / "wide.xlsx").exists()
+
+
 # Round-trip fidelity
 
 
@@ -92,6 +103,21 @@ def test_a_quoted_comma_survives_the_round_trip(work_dirs: WorkDirs) -> None:
 
 def test_an_empty_cell_survives_the_round_trip(work_dirs: WorkDirs) -> None:
     assert round_trip(work_dirs, "a,b\n1,\n") == "a,b\n1,\n"
+
+
+def test_missing_value_spellings_are_text_and_blanks_stay_empty(work_dirs: WorkDirs) -> None:
+    source = "country,code,notes,qty\nNamibia,NA,null,1\nOther,00123,,\n"
+    assert round_trip(work_dirs, source) == source
+
+
+def test_blank_and_duplicate_headers_survive_the_round_trip(work_dirs: WorkDirs) -> None:
+    source = "a,a,,00123\n1,2,three,4\n"
+    assert round_trip(work_dirs, source) == source
+
+
+def test_a_header_without_data_survives_the_round_trip(work_dirs: WorkDirs) -> None:
+    source = "a,,a\n"
+    assert round_trip(work_dirs, source) == source
 
 
 def test_a_date_like_string_survives_the_round_trip(work_dirs: WorkDirs) -> None:
