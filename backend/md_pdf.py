@@ -366,15 +366,28 @@ def _convert_paren_math_to_dollars(text):
     return "".join(result)
 
 
+# Match a code span up to a closing run of the same number of backticks.
+_TABLE_CODE = r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)"
+# Consume escapes in pairs, so \| is literal but \\| still separates two cells.
+# The dollar rules keep prices like "$5|$10" in separate columns.
+_TABLE_MATH = r"\$(?!\s)(?:\\.|[^$\\])+(?<!\s)\$(?![0-9])"
+_TABLE_TOKEN = re.compile(rf"\\.|{_TABLE_CODE}|{_TABLE_MATH}|\|")
+
+
 def _table_cells(row):
     """Split a stripped table row into its raw cells.
 
     The leading pipe is never a cell. The trailing one is optional in a pipe table, so the
     empty text after it is dropped only when it is there: "| a | b" has two cells.
     """
-    parts = row.split("|")[1:]
-    if parts and parts[-1] == "":
-        parts.pop()
+    parts = []
+    start = 1
+    for token in _TABLE_TOKEN.finditer(row, start):
+        if token[0] == "|":
+            parts.append(row[start:token.start()])
+            start = token.end()
+    if start < len(row):
+        parts.append(row[start:])
     return parts
 
 
@@ -408,10 +421,12 @@ def _normalize_cell(part):
         if combined == cell:
             break
         cell = combined
-    # A line break between the minus and the digits would read as a different number
-    return "".join(
-        p if p.startswith("$") and p.endswith("$") else re.sub(r"(-\d+)", r"\\mbox{\1}", p)
-        for p in re.split(r"(\$[^\$]+\$)", cell)
+    # Keep the minus sign with the digits in prose. Inside code, the command
+    # itself would be printed, and math already keeps the number together.
+    return re.sub(
+        rf"{_TABLE_CODE}|\$[^$]+\$|-\d+",
+        lambda m: rf"\mbox{{{m[0]}}}" if m[0].startswith("-") else m[0],
+        cell,
     )
 
 

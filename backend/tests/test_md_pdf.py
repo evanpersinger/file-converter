@@ -937,13 +937,30 @@ def test_adjacent_math_in_a_cell_is_combined_into_one_span() -> None:
 @pytest.mark.parametrize(("cell", "expected"), [
     ("-5", "\\mbox{-5}"),
     ("$-5$", "$-5$"),
+    ("`log -1`", "`log -1`"),
+    ("`foo-1` and -5", "`foo-1` and \\mbox{-5}"),
+    ("``use ` -1``", "``use ` -1``"),
     ("x = -5 and $-6$", "x = \\mbox{-5} and $-6$"),
 ])
-def test_a_negative_number_is_kept_whole_but_not_inside_math(cell: str, expected: str) -> None:
+def test_a_negative_number_is_kept_whole_but_not_inside_math_or_code(cell: str, expected: str) -> None:
     """A line break between the minus and the digits would read as a different number."""
     result = normalize_tables(f"| a |\n|---|\n| {cell} |")
 
     assert result.endswith(f"| {expected} |")
+
+
+@pytest.mark.parametrize(("row", "expected"), [
+    (r"| x \| y | 2 |", r"| x \| y | 2 |"),
+    (r"| x \\| 2 |", r"| x \\ | 2 |"),
+    (r"| x | y\|", r"| x | y\| |"),
+    ("| `a|b` | 2 |", "| `a|b` | 2 |"),
+    ("| $|x|$ | 2 |", "| $|x|$ | 2 |"),
+    ("| $5|$10 |", "| $5 | $10 |"),
+])
+def test_only_cell_separators_get_spaces(row: str, expected: str) -> None:
+    result = normalize_tables(f"| a | b |\n|---|---|\n{row}")
+
+    assert result.endswith(f"| --- | --- |\n{expected}")
 
 
 def test_a_header_row_narrower_than_the_table_becomes_a_centered_caption() -> None:
@@ -2147,6 +2164,19 @@ def test_a_table_cell_keeps_its_math_and_its_negative_number(
 
     assert "safe mode" not in log
     assert "𝛼" in text and "-5" in text
+
+
+@needs_latex
+def test_table_code_and_the_cell_after_an_escaped_pipe_render_in_full(
+    work_dirs: WorkDirs, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = "| a | b |\n|---|---|\n| `log -1` | `foo-1` |\n| x \\| y | last |\n"
+
+    log, text = render(work_dirs, capsys, source)
+
+    assert "safe mode" not in log
+    assert "log -1" in text and "foo-1" in text
+    assert "x | y" in text and "last" in text
 
 
 @needs_latex
