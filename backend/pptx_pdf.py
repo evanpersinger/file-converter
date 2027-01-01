@@ -16,6 +16,21 @@ LIBREOFFICE_NOT_FOUND = (
     f"LibreOffice not found. To install it: {install_hint('libreoffice')}"
 )
 
+POWERPOINT_EXTS = ('.pptx', '.ppt')
+# The first bytes of a .pptx (a zip) and a .ppt. A renamed file, like a .pptx called .ppt,
+# still opens, so either start is fine under either name.
+POWERPOINT_STARTS = (b'PK\x03\x04', b'\xd0\xcf\x11\xe0')
+
+
+def _check_is_powerpoint(source: Path) -> None:
+    """Raise ValueError for a junk file, which LibreOffice would print as plain text.
+
+    Naming a reader, as docx_pdf and xlsx_pdf do, would refuse renamed files too.
+    """
+    with source.open('rb') as file:
+        if not file.read(4).startswith(POWERPOINT_STARTS):
+            raise ValueError("not a PowerPoint file")
+
 
 def _find_libreoffice() -> str | None:
     """Resolve the LibreOffice executable across platforms, or None if there isn't one."""
@@ -60,6 +75,8 @@ def convert_with_libreoffice(
         profile = Path(tmp, 'profile').as_uri()
 
         def render(source: Path, dest: Path) -> None:
+            if source.suffix.lower() in POWERPOINT_EXTS:
+                _check_is_powerpoint(source)
             # LibreOffice names the PDF after the source, which is what dest is already called.
             # Some versions exit 0 without writing one, so it goes to tmp first, where a PDF
             # left in output/ by an earlier run can't pass for this one.
@@ -87,7 +104,7 @@ def convert_pptx_to_pdf(
     Returns:
         A summary of what was converted, suitable for showing to a caller.
     """
-    return convert_with_libreoffice(input_dir, output_dir, ('.pptx', '.ppt'))
+    return convert_with_libreoffice(input_dir, output_dir, POWERPOINT_EXTS)
 
 
 if __name__ == "__main__":

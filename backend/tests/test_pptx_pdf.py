@@ -18,6 +18,8 @@ import pptx_pdf
 
 WorkDirs = tuple[Path, Path]
 
+PPTX_START, PPT_START = pptx_pdf.POWERPOINT_STARTS
+
 needs_libreoffice = pytest.mark.skipif(
     not any(shutil.which(name) for name in ("libreoffice", "soffice")),
     reason="LibreOffice is not on PATH",
@@ -63,7 +65,7 @@ def test_a_missing_libreoffice_is_reported_with_install_help(
     work_dirs: WorkDirs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     input_dir, output_dir = work_dirs
-    (input_dir / "deck.pptx").write_bytes(b"placeholder")
+    (input_dir / "deck.pptx").write_bytes(PPTX_START)
     monkeypatch.setattr(pptx_pdf, "_find_libreoffice", lambda: None)
 
     summary = pptx_pdf.convert_pptx_to_pdf(input_dir, output_dir)
@@ -77,7 +79,7 @@ def test_a_failed_libreoffice_run_is_reported_with_its_error(
     work_dirs: WorkDirs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     input_dir, output_dir = work_dirs
-    (input_dir / "deck.pptx").write_bytes(b"placeholder")
+    (input_dir / "deck.pptx").write_bytes(PPTX_START)
     monkeypatch.setattr(pptx_pdf, "_find_libreoffice", lambda: "soffice")
     monkeypatch.setattr(
         pptx_pdf, "run_tool", fake_libreoffice([], returncode=1, stderr="source file could not be loaded")
@@ -93,7 +95,7 @@ def test_a_run_that_exits_0_without_a_pdf_fails_and_keeps_the_old_pdf(
 ) -> None:
     """LibreOffice 24.2 exits 0 on a file it can't open."""
     input_dir, output_dir = work_dirs
-    (input_dir / "deck.pptx").write_bytes(b"placeholder")
+    (input_dir / "deck.pptx").write_bytes(PPTX_START)
     output_dir.mkdir()
     (output_dir / "deck.pdf").write_bytes(b"from an earlier run")
     monkeypatch.setattr(pptx_pdf, "_find_libreoffice", lambda: "soffice")
@@ -112,7 +114,7 @@ def test_the_pdf_libreoffice_makes_ends_up_in_the_output_folder(
     work_dirs: WorkDirs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     input_dir, output_dir = work_dirs
-    (input_dir / "deck.pptx").write_bytes(b"placeholder")
+    (input_dir / "deck.pptx").write_bytes(PPTX_START)
     commands: list[list[str]] = []
     monkeypatch.setattr(pptx_pdf, "_find_libreoffice", lambda: "soffice")
     monkeypatch.setattr(pptx_pdf, "run_tool", fake_libreoffice(commands))
@@ -132,7 +134,7 @@ def test_an_old_ppt_is_handed_to_libreoffice_too(
     work_dirs: WorkDirs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     input_dir, output_dir = work_dirs
-    (input_dir / "deck.ppt").write_bytes(b"placeholder")
+    (input_dir / "deck.ppt").write_bytes(PPT_START)
     commands: list[list[str]] = []
     monkeypatch.setattr(pptx_pdf, "_find_libreoffice", lambda: "soffice")
     monkeypatch.setattr(pptx_pdf, "run_tool", fake_libreoffice(commands))
@@ -143,12 +145,28 @@ def test_an_old_ppt_is_handed_to_libreoffice_too(
     assert "deck.pdf" in summary
 
 
+@pytest.mark.parametrize("name", ["junk.pptx", "junk.ppt"])
+def test_a_file_that_is_not_powerpoint_is_refused(
+    name: str, work_dirs: WorkDirs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """LibreOffice opens one as plain text and makes a PDF of it."""
+    input_dir, output_dir = work_dirs
+    (input_dir / name).write_bytes(b"just some text")
+    monkeypatch.setattr(pptx_pdf, "_find_libreoffice", lambda: "soffice")
+    monkeypatch.setattr(pptx_pdf, "run_tool", fake_libreoffice([]))
+
+    summary = pptx_pdf.convert_pptx_to_pdf(input_dir, output_dir)
+
+    assert summary == f"No files converted. 1 failed: {name}: not a PowerPoint file"
+    assert not (output_dir / "junk.pdf").exists()
+
+
 def test_each_call_gets_its_own_libreoffice_profile(
     work_dirs: WorkDirs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Two runs sharing LibreOffice's default profile collide, and one of them fails."""
     input_dir, output_dir = work_dirs
-    (input_dir / "deck.pptx").write_bytes(b"placeholder")
+    (input_dir / "deck.pptx").write_bytes(PPTX_START)
     commands: list[list[str]] = []
     monkeypatch.setattr(pptx_pdf, "_find_libreoffice", lambda: "soffice")
     monkeypatch.setattr(pptx_pdf, "run_tool", fake_libreoffice(commands))
