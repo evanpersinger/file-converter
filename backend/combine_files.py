@@ -4,7 +4,6 @@ Images and PDFs merge into a single PDF, text files are concatenated. Natural so
 """
 
 import csv
-import io
 import json
 import os
 import sys
@@ -20,6 +19,7 @@ from PIL import Image
 from pypdf import PdfReader, PdfWriter
 
 from batch_convert import INPUT_DIR, OUTPUT_DIR, read_text
+from csv_input import csv_reader
 from docx_pdf import convert_docx_to_pdf
 from image_convert import eight_bit, upright
 from pptx_pdf import convert_pptx_to_pdf
@@ -162,8 +162,7 @@ def _join_csv(paths: list[Path], output_path: Path) -> None:
     header: list[str] | None = None
     rows: list[list[str]] = []
     for path in paths:
-        # newline='' so quoted newlines inside a cell reach the reader untouched
-        file_rows = [row for row in csv.reader(io.StringIO(read_text(path), newline='')) if row]
+        file_rows = [row for row in csv_reader(path) if row]
         if not file_rows:
             raise ValueError(f"{path.name} is empty")
         if header is None:

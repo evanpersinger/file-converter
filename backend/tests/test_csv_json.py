@@ -24,6 +24,12 @@ def test_types_a_column_only_when_no_value_would_be_rewritten(work_dirs: WorkDir
     ]
 
 
+def test_semicolon_csv_keeps_quoted_newlines_and_skips_blank_rows(tmp_path: Path) -> None:
+    source = tmp_path / "people.csv"
+    source.write_bytes(b'\xef\xbb\xbfname;note\r\n\r\nAda;"one;\r\ntwo"\r\n')
+    assert csv_json.csv_to_data(source) == [{"name": "Ada", "note": "one;\r\ntwo"}]
+
+
 def test_fails_rather_than_drop_values_past_the_last_header(work_dirs: WorkDirs) -> None:
     input_dir, output_dir = work_dirs
     (input_dir / "wide.csv").write_text("a,b\n1,2,3\n", encoding="utf-8")

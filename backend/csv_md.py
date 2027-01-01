@@ -4,11 +4,11 @@ For each .csv in input/, reads the rows, treats the first row as the header, and
 writes a pipe-delimited Markdown table to output/.
 """
 
-import csv
-import io
+from itertools import dropwhile
 from pathlib import Path
 
-from batch_convert import INPUT_DIR, OUTPUT_DIR, convert_files, read_text
+from batch_convert import INPUT_DIR, OUTPUT_DIR, convert_files
+from csv_input import csv_reader
 
 
 def _cell(value):
@@ -21,10 +21,9 @@ def _cell(value):
 # handles conversion logic
 def csv_to_markdown(csv_file):
     """Read a CSV file and return a markdown table string"""
-    # read_text drops the BOM Excel adds and reads a non-UTF-8 (Windows-1252) export too.
-    # newline='' so quoted newlines inside a cell reach the reader untouched.
-    rows = list(csv.reader(io.StringIO(read_text(csv_file), newline='')))
-    return rows_to_markdown(rows)
+    # Skip empty lines before the header, but keep later ones as empty table rows.
+    rows = dropwhile(lambda row: not row, csv_reader(csv_file))
+    return rows_to_markdown(list(rows))
 
 
 # builds the table, shared with xlsx_md
@@ -33,8 +32,9 @@ def rows_to_markdown(rows):
     if not rows: # if there are no rows, return an empty string
         return ""
 
-    width = len(rows[0])
-    headers = [_cell(c) for c in rows[0]] # assign first row as headers
+    # Markdown hides cells beyond the header, so pad the header as well as short rows.
+    width = max(map(len, rows))
+    headers = [_cell(c) for c in rows[0]] + [''] * (width - len(rows[0]))
     separator = ['---'] * width # builds separator row
     # remaining rows are data; short rows are padded so the table stays rectangular
     data_rows = [[_cell(c) for c in row] + [''] * (width - len(row)) for row in rows[1:]]

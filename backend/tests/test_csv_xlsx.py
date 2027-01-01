@@ -90,6 +90,11 @@ def test_a_quoted_comma_survives_the_round_trip(work_dirs: WorkDirs) -> None:
     assert round_trip(work_dirs, source) == source
 
 
+def test_semicolon_and_tab_files_give_separate_excel_columns(work_dirs: WorkDirs) -> None:
+    for sep in (";", "\t"):
+        assert round_trip(work_dirs, f"id{sep}city\n007{sep}Paris\n") == "id,city\n007,Paris\n"
+
+
 def test_an_empty_cell_survives_the_round_trip(work_dirs: WorkDirs) -> None:
     assert round_trip(work_dirs, "a,b\n1,\n") == "a,b\n1,\n"
 

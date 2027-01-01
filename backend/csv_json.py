@@ -1,11 +1,10 @@
 """Convert CSV files in input/ to JSON in output/, one object per row."""
 
-import csv
-import io
 import json
 from pathlib import Path
 
-from batch_convert import INPUT_DIR, OUTPUT_DIR, convert_files, read_text
+from batch_convert import INPUT_DIR, OUTPUT_DIR, convert_files
+from csv_input import csv_reader
 from toon_tables import FoundTable, tables_to_data
 
 
@@ -15,8 +14,7 @@ def csv_to_data(csv_file: str | Path) -> list[dict]:
     Raises:
         ValueError: If a row has more values than there are headers.
     """
-    # newline='' so quoted newlines inside a cell reach the reader untouched.
-    reader = csv.reader(io.StringIO(read_text(csv_file), newline=""))
+    reader = csv_reader(csv_file)
     rows: list[list[str]] = []
     for row in reader:
         if not row:  # a blank line

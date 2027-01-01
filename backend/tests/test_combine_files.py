@@ -380,6 +380,15 @@ def test_csv_files_keep_one_header_and_every_row_in_order(work_dirs: WorkDirs) -
         assert list(csv.reader(f)) == [["name", "note"], ["Ann", "two\nlines"], ["Bo", "hi"]]
 
 
+def test_combining_csv_detects_the_separator_per_file(work_dirs: WorkDirs) -> None:
+    input_dir, output_dir = work_dirs
+    (input_dir / "a.csv").write_text("name,city\nAda,Paris\n")
+    (input_dir / "b.csv").write_text("name;city\nBo;London\n")
+
+    assert combine(work_dirs, ["a.csv", "b.csv"]) is True
+    assert (output_dir / "a_combined.csv").read_text() == "name,city\nAda,Paris\nBo,London\n"
+
+
 def test_a_separator_names_each_file_after_the_first(work_dirs: WorkDirs) -> None:
     input_dir, output_dir = work_dirs
     (input_dir / "one.txt").write_text("alpha\n")

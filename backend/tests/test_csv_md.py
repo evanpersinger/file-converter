@@ -74,13 +74,49 @@ def test_a_windows_1252_csv_is_read(tmp_path: Path) -> None:
     assert "| José | Zürich |" in _convert(tmp_path, "name,city\nJosé,Zürich\n".encode("cp1252"))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="the delimiter is always a comma, so a semicolon CSV comes out as one column",
-)
 def test_a_semicolon_csv_gets_one_column_per_field(tmp_path: Path) -> None:
     """Excel in many European locales saves CSV with semicolons."""
     assert _convert(tmp_path, b"name;city\nAda;Paris\n").startswith("| name | city |")
+
+
+def test_only_leading_blank_lines_are_skipped(tmp_path: Path) -> None:
+    raw = b"\n\nname,city\nAda,Paris\n\nGrace,London,UK\n,,\n\n"
+    assert _convert(tmp_path, raw) == (
+        "| name | city |  |\n| --- | --- | --- |\n"
+        "| Ada | Paris |  |\n|  |  |  |\n| Grace | London | UK |\n|  |  |  |\n|  |  |  |\n"
+    )
+
+
+@pytest.mark.parametrize("header", [b"notes; optional", b'"notes; optional"'])
+def test_a_semicolon_in_one_column_does_not_split_it(tmp_path: Path, header: bytes) -> None:
+    assert _convert(tmp_path, header + b"\nhello\n") == "| notes; optional |\n| --- |\n| hello |\n"
+
+
+def test_punctuation_in_headers_does_not_outvote_the_data(tmp_path: Path) -> None:
+    raw = b"first; optional,last; optional\nAda,Lovelace\n"
+    assert _convert(tmp_path, raw).startswith("| first; optional | last; optional |")
+
+
+@pytest.mark.parametrize("punctuation", [";", "\t"])
+def test_unquoted_comma_in_header_wins_even_with_a_wide_row(tmp_path: Path, punctuation: str) -> None:
+    raw = "name,colours (first; second)\nSam,red; blue\nKim,green; pink\nLee,black; white,extra note\n"
+    expected = (
+        "| name | colours (first; second) |  |\n| --- | --- | --- |\n"
+        "| Sam | red; blue |  |\n| Kim | green; pink |  |\n| Lee | black; white | extra note |\n"
+    )
+    assert _convert(tmp_path, raw.replace(";", punctuation).encode()) == expected.replace(";", punctuation)
+
+
+def test_quoted_fields_break_a_tie_between_tabs_and_semicolons(tmp_path: Path) -> None:
+    raw = b'item\tcolour; shade\n"two\twords"\tblue; teal\n'
+    assert _convert(tmp_path, raw) == "| item | colour; shade |\n| --- | --- |\n| two\twords | blue; teal |\n"
+
+
+def test_quoted_delimiters_and_line_breaks_do_not_decide_the_separator(tmp_path: Path) -> None:
+    raw = b'\r\n"last, ""first""\r\nname";city\r\n"Smith, Ada";Paris\r\n'
+    assert _convert(tmp_path, raw) == (
+        '| last, "first"<br>name | city |\n| --- | --- |\n| Smith, Ada | Paris |\n'
+    )
 
 
 def test_a_utf_16_csv_is_reported_not_converted(work_dirs: WorkDirs) -> None:
