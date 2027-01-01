@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from pptx import Presentation
+from pptx.oxml.xmlchemy import OxmlElement
 from pptx.util import Inches, Pt
 
 import pptx_md
@@ -47,7 +48,7 @@ def test_each_shape_is_its_own_paragraph(tmp_path: Path) -> None:
     slide.shapes.title.text = "TITLETEXT"
     add_textbox(slide, "PLAINBOXTEXT")
 
-    assert extract(prs, tmp_path) == "## Slide 1\nTITLETEXT\n\nPLAINBOXTEXT\n\n---\n\n"
+    assert extract(prs, tmp_path) == "## Slide 1\n### TITLETEXT\n\nPLAINBOXTEXT\n\n---\n\n"
 
 
 def test_paragraphs_in_one_shape_are_separated_and_empty_ones_dropped(tmp_path: Path) -> None:
@@ -67,18 +68,14 @@ def test_soft_line_break_becomes_a_markdown_hard_break(tmp_path: Path) -> None:
     assert "\x0b" not in result
 
 
-def test_large_font_text_becomes_a_one_line_heading(tmp_path: Path) -> None:
+def test_large_font_does_not_flatten_breaks_or_paragraphs(tmp_path: Path) -> None:
     prs, slide = new_slide()
     frame = add_textbox(slide, "Line one\vLine two\nSecond paragraph")
     frame.paragraphs[0].runs[0].font.size = Pt(24)
 
-    assert "### Line one Line two Second paragraph\n\n" in extract(prs, tmp_path)
+    assert "Line one\\\nLine two\n\nSecond paragraph\n\n" in extract(prs, tmp_path)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="a shape whose first run is over 15.75pt is joined into one ### line, bullets and all",
-)
 def test_bullets_in_a_large_font_body_stay_on_separate_lines(tmp_path: Path) -> None:
     prs, slide = new_slide()
     frame = add_textbox(slide, "First bullet\nSecond bullet")
@@ -88,6 +85,65 @@ def test_bullets_in_a_large_font_body_stay_on_separate_lines(tmp_path: Path) -> 
     lines = extract(prs, tmp_path).splitlines()
 
     assert not any("First bullet" in line and "Second bullet" in line for line in lines)
+
+
+def test_title_and_content_use_layout_even_without_inline_font_sizes(tmp_path: Path) -> None:
+    prs = Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[1])
+    slide.shapes.title.text = "Today"
+    slide.placeholders[1].text = "Coffee\nTea"
+    add_textbox(slide, "Caption").paragraphs[0].runs[0].font.size = Pt(24)
+
+    assert extract(prs, tmp_path) == (
+        "## Slide 1\n### Today\n\n- Coffee\n- Tea\n\nCaption\n\n---\n\n"
+    )
+
+
+def test_large_single_line_on_blank_slide_is_still_a_heading(tmp_path: Path) -> None:
+    prs = Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    add_textbox(slide, "Forecast").paragraphs[0].runs[0].font.size = Pt(24)
+
+    assert "### Forecast\n\n" in extract(prs, tmp_path)
+
+
+def test_large_explicit_bullet_is_not_the_title_of_a_blank_slide(tmp_path: Path) -> None:
+    prs, slide = new_slide()
+    paragraph = add_textbox(slide, "First\vcontinued").paragraphs[0]
+    bullet = OxmlElement("a:buChar")
+    bullet.set("char", "•")
+    paragraph._p.get_or_add_pPr().append(bullet)
+    numbered = add_textbox(slide, "Second").paragraphs[0]
+    numbered.runs[0].font.size = Pt(24)
+    numbering = OxmlElement("a:buAutoNum")
+    numbering.set("type", "arabicPeriod")
+    numbered._p.get_or_add_pPr().append(numbering)
+
+    assert "- First\\\n  continued\n\n1. Second\n\n" in extract(prs, tmp_path)
+
+
+def test_body_can_disable_bullets_and_titles_can_have_paragraphs(tmp_path: Path) -> None:
+    prs = Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[1])
+    slide.shapes.title.text = "First\nSecond"
+    slide.placeholders[1].text = "Plain"
+    paragraph = slide.placeholders[1].text_frame.paragraphs[0]
+    paragraph._p.get_or_add_pPr().append(OxmlElement("a:buNone"))
+
+    assert extract(prs, tmp_path) == "## Slide 1\nFirst\n\nSecond\n\nPlain\n\n---\n\n"
+
+
+def test_speaker_notes_are_escaped_and_stay_on_their_slide(tmp_path: Path) -> None:
+    prs, slide = new_slide()
+    slide.shapes.title.text = "Overview"
+    slide.notes_slide.notes_text_frame.text = "Say *hello*\n# Next"
+    second = prs.slides.add_slide(prs.slide_layouts[TITLE_ONLY_LAYOUT])
+    second.notes_slide.notes_text_frame.text = "   "
+
+    assert extract(prs, tmp_path) == (
+        "## Slide 1\n### Overview\n\n### Notes\n\nSay \\*hello\\*\n\n\\# Next\n\n---\n\n"
+        "## Slide 2\n---\n\n"
+    )
 
 
 @pytest.mark.parametrize("source, expected", [
