@@ -4,6 +4,7 @@ For each .pptx or .ppt in input/, shells out to a headless LibreOffice (soffice)
 the slides to PDF in output/. Requires LibreOffice to be installed.
 """
 
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -55,17 +56,21 @@ def convert_with_libreoffice(
 
     # A throwaway profile per call, because two LibreOffice runs sharing the default one
     # collide and one of them fails.
-    with tempfile.TemporaryDirectory() as profile_dir:
-        profile = Path(profile_dir).as_uri()
+    with tempfile.TemporaryDirectory() as tmp:
+        profile = Path(tmp, 'profile').as_uri()
 
         def render(source: Path, dest: Path) -> None:
             # LibreOffice names the PDF after the source, which is what dest is already called.
+            # Some versions exit 0 without writing one, so it goes to tmp first, where a PDF
+            # left in output/ by an earlier run can't pass for this one.
+            rendered = Path(tmp, dest.name)
             result = run_tool(
                 [executable, '--headless', f'-env:UserInstallation={profile}', *options,
-                 '--convert-to', target, '--outdir', str(dest.parent), str(source)],
+                 '--convert-to', target, '--outdir', tmp, str(source)],
             )
-            if result.returncode != 0:
-                raise RuntimeError(result.stderr.strip())
+            if result.returncode != 0 or not rendered.exists():
+                raise RuntimeError(result.stderr.strip() or "LibreOffice could not open the file")
+            shutil.move(rendered, dest)
 
         return convert_files(
             input_dir, output_dir, source_exts, ('.pdf',), render, precheck=find_executable

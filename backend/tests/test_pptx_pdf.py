@@ -88,7 +88,27 @@ def test_a_failed_libreoffice_run_is_reported_with_its_error(
     assert summary == "No files converted. 1 failed: deck.pptx: source file could not be loaded"
 
 
-def test_libreoffice_is_told_to_write_into_the_output_folder(
+def test_a_run_that_exits_0_without_a_pdf_fails_and_keeps_the_old_pdf(
+    work_dirs: WorkDirs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """LibreOffice 24.2 exits 0 on a file it can't open."""
+    input_dir, output_dir = work_dirs
+    (input_dir / "deck.pptx").write_bytes(b"placeholder")
+    output_dir.mkdir()
+    (output_dir / "deck.pdf").write_bytes(b"from an earlier run")
+    monkeypatch.setattr(pptx_pdf, "_find_libreoffice", lambda: "soffice")
+    monkeypatch.setattr(
+        pptx_pdf, "run_tool",
+        lambda command: subprocess.CompletedProcess(command, 0, "", "source file could not be loaded"),
+    )
+
+    summary = pptx_pdf.convert_pptx_to_pdf(input_dir, output_dir)
+
+    assert summary == "No files converted. 1 failed: deck.pptx: source file could not be loaded"
+    assert (output_dir / "deck.pdf").read_bytes() == b"from an earlier run"
+
+
+def test_the_pdf_libreoffice_makes_ends_up_in_the_output_folder(
     work_dirs: WorkDirs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     input_dir, output_dir = work_dirs
@@ -103,9 +123,9 @@ def test_libreoffice_is_told_to_write_into_the_output_folder(
     assert command[0] == "soffice"
     assert "--headless" in command
     assert command[command.index("--convert-to") + 1] == "pdf"
-    assert command[command.index("--outdir") + 1] == str(output_dir)
     assert command[-1] == str(input_dir / "deck.pptx")
     assert "deck.pdf" in summary
+    assert (output_dir / "deck.pdf").exists()
 
 
 def test_an_old_ppt_is_handed_to_libreoffice_too(
