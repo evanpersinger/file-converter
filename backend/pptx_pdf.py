@@ -86,7 +86,10 @@ def convert_with_libreoffice(
                  '--convert-to', target, '--outdir', tmp, str(source)],
             )
             if result.returncode != 0 or not rendered.exists():
-                raise RuntimeError(result.stderr.strip() or "LibreOffice could not open the file")
+                # Font and Java warnings bury the line that says what went wrong
+                lines = result.stderr.strip().splitlines()
+                errors = [line for line in lines if line.startswith('Error')] or lines
+                raise RuntimeError('\n'.join(errors) or "LibreOffice could not open the file")
             shutil.move(rendered, dest)
 
         return convert_files(

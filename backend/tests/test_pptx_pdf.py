@@ -75,19 +75,20 @@ def test_a_missing_libreoffice_is_reported_with_install_help(
     assert list(output_dir.iterdir()) == []
 
 
-def test_a_failed_libreoffice_run_is_reported_with_its_error(
+def test_a_failed_libreoffice_run_is_reported_with_its_error_and_not_its_warnings(
     work_dirs: WorkDirs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     input_dir, output_dir = work_dirs
     (input_dir / "deck.pptx").write_bytes(PPTX_START)
     monkeypatch.setattr(pptx_pdf, "_find_libreoffice", lambda: "soffice")
     monkeypatch.setattr(
-        pptx_pdf, "run_tool", fake_libreoffice([], returncode=1, stderr="source file could not be loaded")
+        pptx_pdf, "run_tool",
+        fake_libreoffice([], returncode=1, stderr="Fontconfig warning: no cache\nError: could not load\n"),
     )
 
     summary = pptx_pdf.convert_pptx_to_pdf(input_dir, output_dir)
 
-    assert summary == "No files converted. 1 failed: deck.pptx: source file could not be loaded"
+    assert summary == "No files converted. 1 failed: deck.pptx: Error: could not load"
 
 
 def test_a_run_that_exits_0_without_a_pdf_fails_and_keeps_the_old_pdf(
