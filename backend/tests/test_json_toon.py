@@ -80,6 +80,17 @@ def test_invalid_json_is_reported_rather_than_raised(work_dirs: WorkDirs) -> Non
     assert not (output_dir / "broken.toon").exists()
 
 
+@pytest.mark.parametrize("text", ['{"a": 1, "a": 2}', '{"rows": [{"a": 1, "a": 2}]}'])
+def test_repeated_keys_are_rejected_before_writing(text: str, work_dirs: WorkDirs) -> None:
+    input_dir, output_dir = work_dirs
+    (input_dir / "bad.json").write_text(text, encoding="utf-8")
+
+    summary = json_toon.convert_json_to_toon(input_dir, output_dir)
+
+    assert "repeats a key" in summary
+    assert not (output_dir / "bad.toon").exists()
+
+
 def test_nan_is_rejected_instead_of_silently_becoming_null(work_dirs: WorkDirs) -> None:
     """Python's json module reads NaN and Infinity, and TOON would write them as null,
     which is a different file from the one the user gave."""
@@ -99,6 +110,15 @@ def test_a_json_file_with_a_byte_order_mark_is_read(work_dirs: WorkDirs) -> None
     json_toon.convert_json_to_toon(input_dir, output_dir)
 
     assert (output_dir / "bom.toon").read_text(encoding="utf-8") == "a: 1\n"
+
+
+def test_a_windows_1252_json_file_is_read(work_dirs: WorkDirs) -> None:
+    input_dir, output_dir = work_dirs
+    (input_dir / "price.json").write_bytes('{"price": "5€"}'.encode("cp1252"))
+
+    json_toon.convert_json_to_toon(input_dir, output_dir)
+
+    assert (output_dir / "price.toon").read_text(encoding="utf-8") == "price: 5€\n"
 
 
 # toon_json: batch contract

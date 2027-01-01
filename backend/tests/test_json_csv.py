@@ -30,6 +30,8 @@ def test_writes_every_key_and_copies_values_as_written(work_dirs: WorkDirs) -> N
     [
         ('{"results": []}', "expected a list of objects"),
         ('[{"a": 1, "a": 2}]', "repeats a key"),
+        ('[{"a": NaN}]', "NaN is not valid JSON"),
+        ('[{"a": {"b": Infinity}}]', "Infinity is not valid JSON"),
     ],
 )
 def test_fails_without_writing_what_it_cannot_convert_whole(
