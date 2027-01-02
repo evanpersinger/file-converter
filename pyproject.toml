@@ -92,10 +92,10 @@ packages = []
 # Flatten backend/ back to the top level in the built wheel, so the scripts' flat
 # imports (`from md_pdf import ...`) keep resolving after the backend/ reorg.
 sources = ["backend"]
-include = ["backend/*.py"]
+include = ["backend/*.py", "backend/docx_titles.lua"]
 
 [tool.hatch.build.targets.sdist]
-include = ["backend/*.py", "pyproject.toml", "README.md"]
+include = ["backend/*.py", "backend/docx_titles.lua", "pyproject.toml", "README.md"]
 
 [dependency-groups]
 dev = [
