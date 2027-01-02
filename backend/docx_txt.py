@@ -14,6 +14,7 @@ def _run_pandoc(source: Path, dest: Path) -> None:
             "pandoc", str(source),
             "--to=plain",
             "--wrap=none",  # no hard line breaks at 72 columns
+            f"--lua-filter={Path(__file__).resolve().with_name('docx_titles.lua')}",
             "-o", str(dest),
         ]
     )

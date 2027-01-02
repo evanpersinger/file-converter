@@ -20,6 +20,7 @@ def _run_pandoc(source: Path, dest: Path) -> None:
             "pandoc", str(source.resolve()),
             "--to=gfm",                             # GitHub Markdown, pipe tables
             "--wrap=none",                          # no hard line breaks at 72 columns
+            f"--lua-filter={Path(__file__).resolve().with_name('docx_titles.lua')}",
             f"--extract-media={dest.stem}_images",
             "-o", dest.name,
         ],
