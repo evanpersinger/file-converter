@@ -4,6 +4,7 @@ import type { PptxViewer } from '@aiden0z/pptx-renderer'
 import 'highlight.js/styles/vs2015.css'
 import { extensionOf } from './api'
 import { readCsv } from './csv'
+import { readPreviewText } from './previewText'
 import { highlightCode, parseNotebook } from './notebook'
 import type { ParsedNotebook } from './notebook'
 
@@ -86,6 +87,7 @@ export default function FileViewer({ file, onClose }: FileViewerProps) {
 
   const [url, setUrl] = useState<string | null>(null)
   const [text, setText] = useState<string | null>(null)
+  const [textError, setTextError] = useState<string | null>(null)
   const [copyState, setCopyState] = useState<CopyState>('idle')
   const [highlightedR, setHighlightedR] = useState<string | null>(null)
   const [notebook, setNotebook] = useState<ParsedNotebook | null>(null)
@@ -155,12 +157,15 @@ export default function FileViewer({ file, onClose }: FileViewerProps) {
   useEffect(() => {
     if (!isText) return
     setText(null)
+    setTextError(null)
     // A stale read finishing after the file changed must not overwrite the new one.
     let active = true
-    file.text().then((content) => {
+    readPreviewText(file).then((content) => {
       if (!active) return
       setText(content)
       setZoom(1)
+    }).catch((error: unknown) => {
+      if (active) setTextError(error instanceof Error ? error.message : 'unknown error')
     })
     return () => {
       active = false
@@ -452,8 +457,9 @@ export default function FileViewer({ file, onClose }: FileViewerProps) {
               : <p className="muted">Loading...</p>
           )}
           {isText && (
-            text === null
-              ? <p className="muted">Loading...</p>
+            textError !== null
+              ? <p className="muted">Could not preview this file: {textError}</p>
+              : text === null ? <p className="muted">Loading...</p>
               : isCsv ? <CsvTable text={text} tableStyle={zoomStyle} />
               : isIpynb
                 ? (
